@@ -2,7 +2,7 @@
 
 TUẦN 1
 
-I. Cách đọc license socofing fvc
+**I. Cách đọc license socofing fvc**
 -Được phép làm gì? (thường đi với: may, permitted, freely available for)
 -Bị cấm làm gì? (not, prohibited, only, no)
 -Điều kiện đi kèm? (provided that, must, shall, any publications ... must cite)
@@ -12,7 +12,8 @@ ví dụ: "This dataset is provided AS IS for noncommercial not-for-profit resea
 Bị cấm: dùng thương mại, dùng vì lợi nhuận, dùng ngoài nghiên cứu.
 Điều kiện: tác giả không bảo hành.
 được dùng. Ảnh sau khi lọc là "derivative", nên cũng nên giữ trong nhóm, không đăng công khai.
-II. Tải ảnh
+
+**II. Tải ảnh**
 Link: http://bias.csr.unibo.it/fvc2004/download.asp
 ( lưu ý tải cả 4 file zip DB trong link socofing)
 Link archive trên kaggle: https://www.kaggle.com/datasets/ruizgara/socofing
@@ -20,11 +21,12 @@ Do các trên kaggle các size ngang nhau nên check size phụ thuộc A7.
 Đã trao đổi Ảnh với A8.
 
 Tuần 2
-**I. 10 ảnh turning và 30 ảnh test.
+**I. 10 ảnh turning và 30 ảnh test.**
 
 10 ảnh turning lấy trong DB4 tương ứng 10 ngón ( do DB4 ảnh sạch và được phép chỉnh tham số trong 10 ảnh turning), 30 ảnh test lấy trong từ DB1, DB2, DB3.
 Link: http://bias.csr.unibo.it/fvc2004/download.asp
-**II. Viết prepimage
+
+**II. Viết prepimage**
 `% Kiem thu prepImage tren anh tong hop co dap an dung (ROI that biet truoc).
 % Chay: >> test_prepImage
 function test_prepImage()
