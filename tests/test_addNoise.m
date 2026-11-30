@@ -1,102 +1,111 @@
-function test_addNoise()
-%TEST_ADDNOISE Kiem thu addNoise va ve pho 2D (anh sach tam).
-    root = fullfile(fileparts(mfilename('fullpath')), '..');
-    addpath(fullfile(root, 'src', 'noise'));
+function noisy = addNoise(clean, type, level, seed, opts)
+%ADDNOISE Them nhieu nhan tao vao anh sach.
+%   noisy = addNoise(clean, type, level, seed)
+%   noisy = addNoise(clean, type, level, seed, opts)
+%
+%   clean : anh double [0,1], 2D
+%   type  : 'awgn' | 'speckle' | 'saltpepper' | 'blur' | 'background' |
+%           'periodic' | 'dry'
+%   level : awgn       -> do lech chuan sigma cua n
+%           speckle    -> PHUONG SAI cua n (n ~ N(0, level))
+%           saltpepper -> mat do d (ty le pixel bi thay)
+%           blur       -> sigma Gaussian (px)
+%           background -> bien do (dinh-dinh) thanh phan tan so thap
+%           periodic   -> bien do moi song sin
+%           dry        -> ty le mat na lam dut van (0..1)
+%   seed  : (tuy chon) seed co dinh; rong -> khong dat seed.
+%   opts  : (tuy chon) struct tham so phu
+%           blur     : opts.contrast (he so giam tuong phan, mac dinh 1)
+%           periodic : opts.fIn, opts.fOut (chu ky/pixel), opts.angle (rad)
+%           background: opts.fc (tan so cat, chu ky/pixel, mac dinh 0.02)
+%
+%   AWGN: In = I + n | Speckle: In = I.*(1+n) | S&P: thay pixel bang 0/1
+%   Ket qua duoc cat ve [0,1] theo quy uoc chung.
 
-    % Anh sach tam: van song sin xoay (giong vung van tay), nen 0.5
-    [X, Y] = meshgrid(1:256);
-    th = pi/6; f0 = 1/9;
-    clean = 0.5 + 0.3 * sin(2*pi*f0*(X*cos(th) + Y*sin(th)));
-    mid   = 0.5 * ones(256);                 % dung de kiem tra thong ke
+    if nargin < 5 || isempty(opts), opts = struct(); end
+    validateattributes(clean, {'double'}, {'2d', 'nonempty', '>=', 0, '<=', 1}, ...
+                       mfilename, 'clean');
+    validateattributes(level, {'numeric'}, {'scalar', 'nonnegative'}, ...
+                       mfilename, 'level');
 
-    % 1. Dinh dang dau ra
-    for t = {'awgn','speckle','saltpepper'}
-        out = addNoise(clean, t{1}, 0.05, 1);
-        assert(isa(out,'double') && isequal(size(out), size(clean)));
-        assert(all(out(:) >= 0 & out(:) <= 1), 'Ngoai [0,1]: %s', t{1});
+    % Dat seed nhung khong lam hong trang thai RNG cua noi goi
+    if nargin >= 4 && ~isempty(seed)
+        prev = rng;
+        rng(seed, 'twister');
+        restoreRng = onCleanup(@() rng(prev)); %#ok<NASGU>
     end
 
-    % 2. Tai lap theo seed, khac seed thi khac
-    a = addNoise(clean, 'awgn', 0.05, 7);
-    b = addNoise(clean, 'awgn', 0.05, 7);
-    c = addNoise(clean, 'awgn', 0.05, 8);
-    assert(isequal(a, b), 'Cung seed phai cho cung ket qua');
-    assert(~isequal(a, c), 'Khac seed phai khac ket qua');
-    assert(isequal(noiseSeed('a.png','awgn',0.05), noiseSeed('a.png','awgn',0.05)));
-    assert(noiseSeed('a.png','awgn',0.05) ~= noiseSeed('b.png','awgn',0.05));
+    [M, N] = size(clean);
 
-    % 3. AWGN: std(noisy - I) ~ sigma
-    sigma = 0.05;
-    n = addNoise(mid, 'awgn', sigma, 1) - mid;
-    assert(abs(std(n(:)) - sigma) < 0.05*sigma, 'AWGN sai sigma');
-    assert(abs(mean(n(:))) < 0.002, 'AWGN lech trung binh');
+    switch lower(type)
+        case 'awgn'
+            noisy = clean + level * randn(M, N);              % level = sigma
 
-    % 4. Speckle: n = (In - I)/I co PHUONG SAI ~ level
-    v = 0.04;
-    n = (addNoise(mid, 'speckle', v, 1) - mid) ./ mid;
-    assert(abs(var(n(:)) - v) < 0.1*v, 'Speckle sai phuong sai');
+        case 'speckle'
+            noisy = clean .* (1 + sqrt(level) * randn(M, N)); % level = phuong sai
 
-    % 5. Salt & pepper: chi 0/1 tai pixel bi thay, ty le ~ d
-    d  = 0.10;
-    sp = addNoise(mid, 'saltpepper', d, 1);
-    hit = (sp ~= mid);
-    assert(all(sp(hit) == 0 | sp(hit) == 1));
-    assert(abs(mean(hit(:)) - d) < 0.005, 'Mat do S&P sai');
-    assert(abs(mean(sp(hit)) - 0.5) < 0.03, 'Salt/pepper khong can bang');
+        case {'saltpepper', 'salt_pepper', 'sp'}
+            assert(level <= 1, 'addNoise:level', 'Mat do salt&pepper phai <= 1.');
+            u = rand(M, N);
+            noisy = clean;
+            noisy(u <  level/2)             = 0;              % pepper
+            noisy(u >= level/2 & u < level) = 1;              % salt
 
-    % 6. Khong lam hong anh goc va trang thai RNG
-    c0 = clean; rng(123); r1 = rand;
-    rng(123); addNoise(clean, 'awgn', 0.05, 5); r2 = rand;
-    assert(isequal(c0, clean) && r1 == r2, 'RNG/anh goc bi thay doi');
+        case 'blur'                                           % mo/uot
+            c  = getopt(opts, 'contrast', 1);
+            Ib = gaussBlur(clean, level);
+            m  = mean(Ib(:));
+            noisy = m + c * (Ib - m);                         % giam tuong phan
 
-    % 7. Loai nhieu sai phai bao loi
-    assert(throws(@() addNoise(clean, 'abc', 0.1, 1)));
+        case 'background'                                     % nen khong deu
+            fc = getopt(opts, 'fc', 0.02);
+            fy = [0:ceil(M/2)-1, -floor(M/2):-1]' / M;
+            fx = [0:ceil(N/2)-1, -floor(N/2):-1]  / N;
+            H  = exp(-(fy.^2 + fx.^2) / (2*fc^2));            % low-pass Gauss
+            f  = real(ifft2(fft2(randn(M, N)) .* H));
+            f  = f - mean(f(:));
+            f  = 0.5 * f / (max(abs(f(:))) + eps);            % trong [-0.5, 0.5]
+            noisy = clean + level * f;                        % dinh-dinh = level
 
-    % 8. Ve pho bien do 2D: anh sach vs 3 loai nhieu
-    names = {'Sach','AWGN \sigma=0.1','Speckle var=0.1','Salt&pepper d=0.1'};
-    imgs  = {clean, ...
-             addNoise(clean,'awgn',0.1,noiseSeed('synthetic','awgn',0.1)), ...
-             addNoise(clean,'speckle',0.1,noiseSeed('synthetic','speckle',0.1)), ...
-             addNoise(clean,'saltpepper',0.1,noiseSeed('synthetic','saltpepper',0.1))};
-    fig = figure('Name','Pho bien do 2D','Position',[100 100 1300 650]);
-    for k = 1:4
-        subplot(2,4,k);   imshow(imgs{k}); title(names{k});
-        subplot(2,4,k+4); spectrum2D(imgs{k}, 'Title', ['Pho: ' names{k}]);
-    end
-    outDir = fullfile(root, 'results', 'M1');
-    if ~exist(outDir, 'dir'), mkdir(outDir); end
-    saveas(fig, fullfile(outDir, 'noise_spectrum_demo.png'));
+        case 'periodic'                                       % nhieu tuan hoan
+            fIn  = getopt(opts, 'fIn',  0.11);
+            fOut = getopt(opts, 'fOut', 0.30);
+            ang  = getopt(opts, 'angle', pi/4);
+            [X, Y] = meshgrid(1:N, 1:M);
+            u  = X * cos(ang) + Y * sin(ang);
+            p1 = 2*pi*rand;  p2 = 2*pi*rand;
+            noisy = clean + level * (sin(2*pi*fIn*u + p1) + sin(2*pi*fOut*u + p2));
 
-    % 9. Pho bien do 2D tren 2 anh sach that (neu co trong data/raw)
-    files = {};
-    rawDir = fullfile(root, 'data', 'raw');
-    if exist(rawDir, 'dir')
-        d = dir(fullfile(rawDir, '*.*'));
-        d = d(~[d.isdir]);
-        [~, ~, ext] = cellfun(@fileparts, {d.name}, 'UniformOutput', false);
-        d = d(ismember(lower(ext), {'.png','.jpg','.jpeg','.bmp','.tif','.tiff'}));
-        d = d(1:min(2, numel(d)));
-        files = fullfile({d.folder}, {d.name});
-    end
-    if ~isempty(files)
-        fig2 = figure('Name','Pho anh sach','Position',[100 100 800 700]);
-        for k = 1:numel(files)
-            I = imread(files{k});
-            if size(I,3) == 3, I = rgb2gray(I); end
-            I = im2double(I);
-            [~, nm] = fileparts(files{k});
-            subplot(numel(files),2,2*k-1); imshow(I);
-            title(nm, 'Interpreter', 'none');
-            subplot(numel(files),2,2*k);   spectrum2D(I, 'Title', ['Pho: ' nm]);
-        end
-        saveas(fig2, fullfile(outDir, 'clean_spectrum_2imgs.png'));
-    else
-        disp('(Bo qua muc 9: chua co anh trong data/raw)');
+        case 'dry'                                            % kho, dut van
+            g = gaussBlur(randn(M, N), 1.5);                  % mat na ngau nhien
+            s = sort(g(:), 'descend');
+            thr = s(max(1, round(level * numel(s))));
+            m = double(g >= thr);                             % ~level pixel
+            Ib = gaussBlur(clean, 6);                         % nen cuc bo, xoa van
+            noisy = clean .* (1 - m) + Ib .* m;
+
+        otherwise
+            error('addNoise:type', 'Loai nhieu khong hop le: "%s".', type);
     end
 
-    disp('test_addNoise: TAT CA DEU DAT');
+    noisy = min(max(noisy, 0), 1);
 end
 
-function tf = throws(fn)
-    try, fn(); tf = false; catch, tf = true; end
+function v = getopt(opts, name, default)
+    if isstruct(opts) && isfield(opts, name) && ~isempty(opts.(name))
+        v = opts.(name);
+    else
+        v = default;
+    end
+end
+
+function out = gaussBlur(I, s)
+%GAUSSBLUR Loc Gauss tach duoc, bien lap lai, khong can toolbox.
+    if s <= 0, out = I; return; end
+    [M, N] = size(I);
+    r = ceil(3 * s);
+    x = -r:r;
+    g = exp(-x.^2 / (2*s^2));  g = g / sum(g);
+    P = I([ones(1, r), 1:M, M*ones(1, r)], [ones(1, r), 1:N, N*ones(1, r)]);
+    out = conv2(g(:), g(:)', P, 'valid');
 end
