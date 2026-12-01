@@ -1,9 +1,3 @@
-%% system
-clc;
-clear;
-close all;
-
-%% ---
 function cfg = config(stage)
 %CONFIG  Tham số chung của dự án FlyDuo (nguồn duy nhất của mọi con số).
 %   cfg = config()        stage mặc định 'M1'
@@ -28,18 +22,22 @@ cfg.data.nTest   = 30;
 %% 2. Seed (xem CONVENTIONS mục 4)
 cfg.seed = 2026;
 base = cfg.seed;
-cfg.seedFor = @(imgIdx, typeIdx, level) base + 10000*imgIdx + 100*typeIdx + level;
+cfg.seedFor = @(imgIdx, typeIdx, level) base + 10000*imgIdx + 100*typeIdx + level;  % chỉ dùng cho stub
+cfg.noise.baseSeed = cfg.seed;   % genNoisyBank/noiseSeed (A3): seed = hash(baseSeed, tên ảnh, loại, mức)
 
 %% 3. Chuẩn hoá ảnh và ROI (A2)  — TODO: A2 chỉnh sau khi xem dữ liệu thật
 cfg.prep.normalize  = true;
 cfg.prep.meanTarget = 0.5;
 cfg.prep.stdTarget  = 0.2;
 cfg.mask.blockSize  = 16;
-cfg.mask.stdThresh  = 0.10;
+cfg.mask.stdThresh  = 0.065;  % hạ từ 0.10: 0.10 bỏ sót vùng vân mờ (ảnh 101, 110); <0.05 rò vào nền ở góc ảnh
 
 %% 4. Hướng và tần số (A4)
 cfg.orient.blockSize   = 16;    % khối cộng gradient
-cfg.orient.smoothSigma = 8;     % px, làm mượt trên (cos2θ, sin2θ)
+cfg.orient.smoothFactor = 1.5;  % hệ số làm mượt của estOrient bản A4: sigma = smoothFactor*blockSize/2 px
+cfg.orient.outputIsRidgeDir = true;  % true: estOrient trả hướng VÂN (đã cộng pi/2, bản A4 hiện tại)
+                                     % -> run_all trừ pi/2 để về chuẩn CONVENTIONS mục 2.
+                                     % Khi A4 sửa estOrient trả đúng chuẩn thì đặt false.
 cfg.freq.default = 1/9;         % chu kỳ vân ~9 px (500 dpi)
 cfg.freq.range   = [1/15, 1/5]; % TODO: A2/A4 đo lại từ dữ liệu
 
@@ -62,12 +60,12 @@ cfg.noise.periodic.angle    = pi/4;
 cfg.noise.dry.levels        = [0.10 0.20 0.30];   % TODO: chốt ở M1 (tỉ lệ mặt nạ làm đứt vân)
 
 %% 6. Bộ lọc — params truyền thẳng vào filterX (A5, A6, A7)
-cfg.filters.mean   = struct('size', 5);
-cfg.filters.gauss  = struct('sigma', 1.0);
-cfg.filters.median = struct('size', 3);
-cfg.filters.wiener = struct('size', 5);
+cfg.filters.mean   = struct('kernelSize', 5);                  % 3 hoặc 5
+cfg.filters.gauss  = struct('kernelSize', 5, 'sigma', 1.0);
+cfg.filters.median = struct('kernelSize', 3);
+cfg.filters.wiener = struct('kernelSize', 5);
 cfg.filters.butter = struct('order', 4, 'fc', 0.20);           % fc: chu kỳ/pixel
-cfg.filters.notch  = struct('nPeaks', 4, 'radius', 3, ...
+cfg.filters.notch  = struct('nPeaks', 4, 'radius', 3, 'order', 2, ...   % radius: số vạch phổ
                             'ringBand', [0.06 0.20], 'peakThresh', 6);
 cfg.filters.firw   = struct('window', 'hamming', 'N', 21, 'nTheta', 16, ...
                             'bpRel', 0.4, 'lpCut', 0.05);      % TODO: tune
@@ -113,6 +111,7 @@ switch stage
     case 'FINAL'   % chỉ chạy sau khi đóng băng cấu hình (tag 'freeze')
         cfg.run.imageSet   = 'test';
         cfg.run.maxImages  = cfg.data.nTest;
+        cfg.run.useDummyIfNoData = false;   % chạy test mà không có ảnh thật phải báo lỗi, không chạy ảnh giả
         cfg.run.noiseTypes = cfg.noise.typesGrid;
         cfg.run.filters    = [cfg.baselines, cfg.mainFilters];
     otherwise
