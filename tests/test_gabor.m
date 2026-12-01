@@ -11,7 +11,7 @@ if isempty(here), here = pwd; end
 % neu khong thi dung chinh thu muc chua file nay (khi 5 file nam chung mot cho).
 srcDir = fullfile(here, '..', 'src', 'filters');
 if exist(srcDir, 'dir')
-    addpath(srcDir);
+    addpath(srcDir, '-begin');
     figDir = fullfile(here, '..', 'docs', 'figures');
 else
     addpath(here);
@@ -19,6 +19,9 @@ else
 end
 if ~exist(figDir, 'dir'), mkdir(figDir); end
 
+clear functions; rehash;
+fprintf('gaborKernel dang dung: %s\n', which('gaborKernel'));
+assert(contains(which('gaborKernel'), 'filters'), 'nap nham gaborKernel ngoai src/filters');
 p    = defaultGaborParams();
 bank = gaborBank(p);
 
