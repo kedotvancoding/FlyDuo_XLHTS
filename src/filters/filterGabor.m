@@ -1,5 +1,6 @@
 function I_enh = filterGabor(I_noisy, mask, theta, freq, params)
 % FILTERGABOR  Loc ngu canh Gabor (ngan hang nTheta x nFreq).
+%   Nguoi phu trach: A6 (Gabor)
 %   I_enh = filterGabor(I_noisy, mask, theta, freq, params)
 %
 %   I_noisy : anh double [0,1]            mask : logical, cung kich thuoc
@@ -9,7 +10,8 @@ function I_enh = filterGabor(I_noisy, mask, theta, freq, params)
 %             san params.bank (tu gaborBank) de khong phai dung lai moi lan goi.
 %   I_enh   : double, cung kich thuoc I_noisy, khong NaN.
 %
-%   Moi pixel trong mask dung kernel gan nhat voi (theta, freq) cua no.
+%   Moi pixel trong mask dung kernel gan nhat voi (theta, freq) cua no;
+%   neu params.interp = true thi noi suy giua 2 huong lan can (tan so van lay muc gan nhat).
 %   Cai dat: loc ca anh voi tung kernel dang duoc dung, chi giu pixel tuong ung.
 %   theta/freq khong hop le (NaN/Inf) duoc thay bang gia tri dai dien trong mask.
 
@@ -52,11 +54,25 @@ idx = iT + (iF - 1) * nT;                                  % chi so tuyen tinh v
 
 % ---- loc
 out = zeros(size(I));
-for k = unique(idx(mask))'
-    R = imfilter(I, bank.kernels{k}, p.padding, 'corr');
-    if p.gainComp, R = R / bank.gain(k); end
-    sel = mask & (idx == k);
-    out(sel) = R(sel);
+if p.interp
+    % noi suy tuyen tinh giua 2 huong lan can (cung muc tan so): chong vet o vuong khi theta nhay 180/nTheta do
+    u    = mod(theta, pi) / (pi / nT);          % chi so huong lien tuc, 0..nT
+    i0   = floor(u);   w = u - i0;              % trong so cua huong tren
+    idxA = mod(i0, nT)     + 1 + (iF - 1) * nT; % huong duoi
+    idxB = mod(i0 + 1, nT) + 1 + (iF - 1) * nT; % huong tren (quay vong)
+    for k = unique([idxA(mask); idxB(mask)])'
+        R = imfilter(I, bank.kernels{k}, p.padding, 'corr');
+        if p.gainComp, R = R / bank.gain(k); end
+        sA = mask & (idxA == k);   out(sA) = out(sA) + (1 - w(sA)) .* R(sA);
+        sB = mask & (idxB == k);   out(sB) = out(sB) + w(sB) .* R(sB);
+    end
+else
+    for k = unique(idx(mask))'
+        R = imfilter(I, bank.kernels{k}, p.padding, 'corr');
+        if p.gainComp, R = R / bank.gain(k); end
+        sel = mask & (idx == k);
+        out(sel) = R(sel);
+    end
 end
 
 % ---- dau ra
