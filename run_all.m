@@ -1,20 +1,32 @@
-%% system
-clc; clear; close all;
-
-%% run_all.m — Chạy toàn bộ pipeline FlyDuo (A1)
-%   >> run_all                    % stage 'M1' (mặc định)
-%   >> stage = 'M2'; run_all      % hoặc 'FINAL' (chỉ sau khi đóng băng config)
+function results = run_all(stage)
+%RUN_ALL  Chạy tích hợp toàn bộ pipeline FlyDuo (A1).
 %
-% Chuỗi: ảnh sạch → ROI → nhiễu (seed cố định) → hướng/tần số → lọc →
-%        hậu xử lý → đánh giá → bảng kết quả.
-% Đầu ra trong results/<stage>/: raw_results.csv, baseline_table.csv (M1) hoặc
-% summary_table.csv, run_log.txt.
+%   >> run_all             % stage 'M1' (mặc định): baseline + nhiễu bản 1, trên tập tuning
+%   >> run_all('M2')       % thêm FIR-W / Gabor / STFT, đủ loại nhiễu, trên tập tuning
+%   >> run_all('FINAL')    % tập test; CHỈ chạy sau khi đóng băng config (tag Git 'freeze')
+%   >> R = run_all('M1');  % R.rec = bảng thô (struct array), R.summary = bảng tóm tắt
 %
-% STUB: mỗi hàm trong CONVENTIONS mục 3 có stub nội bộ (hàm stub_* ở cuối file).
-% Có file thật trong src/ (đúng tên) thì run_all tự dùng file thật, ngược lại dùng stub.
+% Chuỗi: ảnh sạch -> chuẩn hóa -> ROI -> nhiễu (seed cố định) -> hướng/tần số ->
+%        lọc -> hậu xử lý (minutiae) -> đánh giá -> bảng kết quả.
+% Đầu ra trong results/<stage>/:
+%   raw_results.csv      mỗi dòng = 1 (ảnh, nhiễu, mức, bộ lọc)
+%   baseline_table.csv   (stage M1)  hoặc  summary_table.csv (M2, FINAL)
+%   run_log.txt          log đầy đủ của lần chạy
+%
+% Cơ chế STUB: mô-đun nào chưa có file HÀM thật trong src/ (đúng tên) thì dùng hàm
+% thay thế ở cuối file này; khi thả file thật vào là tự dùng. Bộ lọc còn là stub được
+% gắn hậu tố _STUB trong bảng để không bị nhầm là kết quả thật.
+%
+% Adapter (xử lý lệch chữ ký giữa các mô-đun; xem docs/INTEGRATION_NOTES.md):
+%   - estOrient : nhận cả bản (I,mask,params) lẫn bản (I,mask,blockSize,factor) của A4;
+%                 đổi hướng vân (cộng pi/2) về hướng chuẩn CONVENTIONS mục 2.
+%   - addNoise  : sinh qua genNoisyBank (giá trị mức thật lấy từ cfg.noise.*).
+%   - prepImage / roiMask: tự cắt bớt đối số thừa nếu bản của A2 có ít đối số hơn.
+%
+% Chỉ cần MATLAB + Image Processing Toolbox (+ Signal Processing Toolbox cho tests/).
 
-if ~exist('stage', 'var') || isempty(stage), stage = 'M1'; end
-clearvars -except stage; clc; close all;
+if nargin < 1 || isempty(stage), stage = 'M1'; end
+stage = char(stage);
 
 %% 0. Khởi tạo
 rootDir = fileparts(mfilename('fullpath'));
@@ -27,16 +39,16 @@ if ~exist(outDir, 'dir'), mkdir(outDir); end
 logFile = fullfile(outDir, 'run_log.txt');
 if exist(logFile, 'file'), delete(logFile); end
 diary(logFile);
-diaryGuard = onCleanup(@() diary('off'));
+diaryGuard = onCleanup(@() diary('off')); %#ok<NASGU>
 tStart = tic;
 
 fprintf('=== FlyDuo run_all | stage %s | %s ===\n', stage, datestr(now, 'yyyy-mm-dd HH:MM:SS'));
-fprintf('MATLAB %s | seed %d | tập ảnh: %s\n', version, cfg.seed, cfg.run.imageSet);
+fprintf('MATLAB/Octave %s | seed %d | tập ảnh: %s\n', version, cfg.seed, cfg.run.imageSet);
 
-% Gắn từng mô-đun: file thật nếu có, không thì stub
+% Gắn từng mô-đun: file hàm thật nếu có, không thì stub
 M.prepImage     = pick('prepImage',     @stub_prepImage);
 M.roiMask       = pick('roiMask',       @stub_roiMask);
-M.addNoise      = pick('addNoise',      @stub_addNoise);
+M.genNoisyBank  = pick('genNoisyBank',  @stub_genNoisyBank);
 M.estOrient     = pick('estOrient',     @stub_estOrient);
 M.estFreq       = pick('estFreq',       @stub_estFreq);
 M.postprocess   = pick('postprocess',   @stub_postprocess);
@@ -45,105 +57,140 @@ M.evalQuality   = pick('evalQuality',   @stub_evalQuality);
 M.runNFIQ2      = pick('runNFIQ2',      @stub_runNFIQ2);
 fmap = filterMap();
 
-fprintf('\n--- Trạng thái mô-đun (STUB = chưa có file thật trong src/) ---\n');
-mods = [fieldnames(M); cellfun(@(n) ['filter:' n], cfg.run.filters(:), 'UniformOutput', false)];
+fprintf('\n--- Trạng thái mô-đun (STUB = chưa có file hàm thật trong src/) ---\n');
+mods = fieldnames(M);
 for k = 1:numel(mods)
-    if startsWith(mods{k}, 'filter:')
-        nm = mods{k}(8:end);  isS = strcmp(func2str(fmap.(nm)), 'stub_filter');
-    else
-        nm = mods{k};         isS = startsWith(func2str(M.(nm)), 'stub_');
-    end
-    if isS, st = 'STUB'; else, st = 'ok'; end
-    fprintf('  %-20s %s\n', mods{k}, st);
+    fprintf('  %-20s %s\n', mods{k}, tern(isStub(M.(mods{k})), 'STUB', 'ok'));
+end
+for k = 1:numel(cfg.run.filters)
+    fprintf('  %-20s %s\n', ['filter:' cfg.run.filters{k}], ...
+        tern(isStub(fmap.(cfg.run.filters{k})), 'STUB', 'ok'));
+end
+
+% Gabor: dựng ngân hàng kernel MỘT lần rồi truyền qua params.bank (nhanh hơn nhiều)
+if any(strcmp(cfg.run.filters, 'gabor')) && ~isStub(fmap.gabor) ...
+        && exist('gaborBank', 'file') == 2
+    cfg.filters.gabor.bank = gaborBank(cfg.filters.gabor);
 end
 
 %% 1. Ảnh sạch
 imgs = loadImageList(cfg, M.prepImage);
 nImg = numel(imgs);
-fprintf('\nSố ảnh: %d | loại nhiễu: %s | bộ lọc: none + %s\n', nImg, ...
-    strjoin(cfg.run.noiseTypes, ','), strjoin(cfg.run.filters, ','));
+noiseTypes = cfg.run.noiseTypes;
+filterNames = ['none', cfg.run.filters];            % 'none' = mốc không lọc
+filterLabel = filterNames;
+for f = 2:numel(filterNames)
+    if isStub(fmap.(filterNames{f})), filterLabel{f} = [filterNames{f} '_STUB']; end
+end
+fprintf('\nSố ảnh: %d | loại nhiễu: %s | bộ lọc: %s\n', nImg, ...
+    strjoin(noiseTypes, ','), strjoin(filterLabel, ','));
 
-%% 2. Vòng lặp chính: ảnh × nhiễu × mức × bộ lọc
-noiseTypes  = cfg.run.noiseTypes;
-filterNames = ['none', cfg.run.filters];     % 'none' = mốc không lọc
-nLv = cfg.noise.nLevels;
-mI = cfg.eval.match; mI.useType = false;     % khớp bỏ qua loại minutiae
-mT = cfg.eval.match; mT.useType = true;      % khớp có xét loại
-
-rec = struct('image',{}, 'noise',{}, 'level',{}, 'filter',{}, 'psnr',{}, 'ssim',{}, ...
-             'P',{}, 'R',{}, 'F1',{}, 'F1type',{}, 'nfiq2',{}, 'time',{});
+%% 2. Vòng lặp chính: ảnh x nhiễu x mức x bộ lọc
+mI = cfg.eval.match; mI.useType = false;            % khớp bỏ qua loại minutiae
+mT = cfg.eval.match; mT.useType = true;             % khớp có xét loại
+rec = struct('image', {}, 'noise', {}, 'level', {}, 'filter', {}, 'psnr', {}, ...
+             'ssim', {}, 'P', {}, 'R', {}, 'F1', {}, 'F1type', {}, 'nfiq2', {}, 'time', {});
 
 for i = 1:nImg
     clean = imgs(i).I;
-    mask  = M.roiMask(clean, cfg.mask);
-    minuRef = M.postprocess(clean, mask, cfg.post);
+    mask  = callFirst(M.roiMask, clean, cfg.mask);
+    mask  = logical(mask);
+    if ~isequal(size(mask), size(clean)) || ~any(mask(:)), mask = true(size(clean)); end
+    minuRef = callFirst(M.postprocess, clean, mask, cfg.post);
     if cfg.run.oracleOrient
-        thetaOr = M.estOrient(clean, mask, cfg.orient);
-        freqOr  = M.estFreq(clean, mask, thetaOr, cfg.freq);
+        thetaOr = getOrient(M.estOrient, clean, mask, cfg);
+        freqOr  = getFreq(M.estFreq, clean, mask, thetaOr, cfg);
     end
-    fprintf('[%d/%d] %s\n', i, nImg, imgs(i).name);
+    fprintf('[%d/%d] %s | ROI %.0f%% | %d minutiae chuẩn\n', i, nImg, imgs(i).name, ...
+        100*mean(mask(:)), size(minuRef, 1));
 
-    for t = 1:numel(noiseTypes)
-        ntype   = noiseTypes{t};
-        typeIdx = find(strcmp(cfg.noise.typesAll, ntype), 1);
-        for lv = 1:nLv
-            noisy = M.addNoise(clean, ntype, lv, cfg.seedFor(i, typeIdx, lv));
-            if cfg.run.oracleOrient
-                theta = thetaOr;  freq = freqOr;
+    bank = makeBank(M.genNoisyBank, clean, imgs(i).name, cfg, noiseTypes, i);
+
+    for b = 1:numel(bank)
+        noisy = bank(b).img;
+        ntype = bank(b).type;
+        lv    = bank(b).levelIdx;
+        if cfg.run.oracleOrient
+            theta = thetaOr;  freq = freqOr;
+        else
+            theta = getOrient(M.estOrient, noisy, mask, cfg);
+            freq  = getFreq(M.estFreq, noisy, mask, theta, cfg);
+        end
+
+        for f = 1:numel(filterNames)
+            fname = filterNames{f};
+            if strcmp(fname, 'none')
+                tic; Ienh = noisy; dt = toc;
             else
-                theta = M.estOrient(noisy, mask, cfg.orient);
-                freq  = M.estFreq(noisy, mask, theta, cfg.freq);
+                fh = fmap.(fname);
+                tic; Ienh = fh(noisy, mask, theta, freq, cfg.filters.(fname)); dt = toc;
             end
+            Ienh = checkOutput(Ienh, noisy, fname);
 
-            for f = 1:numel(filterNames)
-                fname = filterNames{f};
-                if strcmp(fname, 'none')
-                    tic; Ienh = noisy; dt = toc;
-                else
-                    fh = fmap.(fname);
-                    tic; Ienh = fh(noisy, mask, theta, freq, cfg.filters.(fname)); dt = toc;
-                end
-                Ienh = checkOutput(Ienh, noisy, fname);
+            q = M.evalQuality(Ienh, clean, mask);
+            minuEnh = callFirst(M.postprocess, Ienh, mask, cfg.post);
+            [P, R, F1]  = M.matchMinutiae(minuEnh, minuRef, mI);
+            [~, ~, F1t] = M.matchMinutiae(minuEnh, minuRef, mT);
+            nf = NaN;
+            if cfg.eval.useNFIQ2, nf = M.runNFIQ2(Ienh, cfg.eval.nfiq2); end
 
-                q = M.evalQuality(Ienh, clean, mask);
-                minuEnh = M.postprocess(Ienh, mask, cfg.post);
-                [P, R, F1]  = M.matchMinutiae(minuEnh, minuRef, mI);
-                [~, ~, F1t] = M.matchMinutiae(minuEnh, minuRef, mT);
-                nf = NaN;
-                if cfg.eval.useNFIQ2, nf = M.runNFIQ2(Ienh, cfg.eval.nfiq2); end
-
-                rec(end+1) = struct('image', imgs(i).name, 'noise', ntype, 'level', lv, ...
-                    'filter', fname, 'psnr', q.psnr, 'ssim', q.ssim, 'P', P, 'R', R, ...
-                    'F1', F1, 'F1type', F1t, 'nfiq2', nf, 'time', dt); %#ok<SAGROW>
-            end
+            rec(end+1) = struct('image', imgs(i).name, 'noise', ntype, 'level', lv, ...
+                'filter', filterLabel{f}, 'psnr', q.psnr, 'ssim', q.ssim, 'P', P, 'R', R, ...
+                'F1', F1, 'F1type', F1t, 'nfiq2', nf, 'time', dt); %#ok<AGROW>
         end
     end
 end
 
 %% 3. Bảng kết quả
-T = struct2table(rec);
-T.image = string(T.image);  T.noise = string(T.noise);  T.filter = string(T.filter);
-writetable(T, fullfile(outDir, 'raw_results.csv'));
-
-G = groupsummary(T, {'filter','noise','level'}, {'mean','std'}, {'psnr','ssim','F1','time'});
+writeRaw(fullfile(outDir, 'raw_results.csv'), rec);
+S = summarize(rec, filterLabel, noiseTypes);
 tableName = 'summary_table.csv';
 if strcmp(stage, 'M1'), tableName = 'baseline_table.csv'; end
-writetable(G, fullfile(outDir, tableName));
-fprintf('\n--- Tóm tắt (trung bình ± std theo ảnh) ---\n');
-disp(G);
+writeSummary(fullfile(outDir, tableName), S);
+printSummary(S);
 
-fprintf('\nXong sau %.1f s. Kết quả: %s\n', toc(tStart), outDir);
-fprintf('Nếu stage = M1 và pipeline ổn: git tag M1\n');
+fprintf('\nXong sau %.1f s | %d dòng kết quả | %s\n', toc(tStart), numel(rec), outDir);
+if strcmp(stage, 'M1')
+    fprintf('Nếu pipeline ổn (không còn STUB ngoài ý muốn): git tag M1\n');
+end
+if nargout > 0
+    results = struct('rec', rec, 'summary', S, 'cfg', cfg, 'outDir', outDir);
+end
+end
 
-%% ===================== Hàm cục bộ =====================
+%% ===================== Gắn mô-đun =====================
 function fh = pick(name, stubHandle)
-% File thật trên path thì dùng file thật, không thì dùng stub.
-if exist(name, 'file') == 2, fh = str2func(name); else, fh = stubHandle; end
+% File HÀM thật trên path thì dùng, không thì dùng stub.
+% (File chỉ có "clc; clear; close all;" là script, không phải hàm -> vẫn dùng stub.)
+if isFunctionFile(name), fh = str2func(name); else, fh = stubHandle; end
+end
+
+function tf = isFunctionFile(name)
+% Dòng mã đầu tiên (bỏ trống/comment) phải bắt đầu bằng 'function'. Không thực thi file.
+tf = false;
+p = which(name);
+if isempty(p) || exist(p, 'file') ~= 2, return; end
+fid = fopen(p, 'r');
+if fid < 0, return; end
+cleaner = onCleanup(@() fclose(fid)); %#ok<NASGU>
+while true
+    ln = fgetl(fid);
+    if ~ischar(ln), return; end
+    ln = strtrim(strrep(ln, char([239 187 191]), ''));     % bỏ BOM UTF-8 nếu có
+    if isempty(ln) || ln(1) == '%' || ln(1) == '#', continue; end
+    tf = strncmp(ln, 'function', 8);
+    return;
+end
+end
+
+function tf = isStub(fh)
+tf = strncmp(func2str(fh), 'stub_', 5);
 end
 
 function m = filterMap()
-% Tên bộ lọc → function handle (file thật hoặc stub). Thêm bộ lọc mới: thêm 1 dòng
-% ở đây + cfg.filters.<tên> trong config.m. Chữ ký: I_enh = filterX(I,mask,theta,freq,params)
+% Tên bộ lọc -> function handle (file thật hoặc stub).
+% Thêm bộ lọc mới: thêm 1 dòng ở đây + cfg.filters.<tên> trong config.m.
+% Chữ ký: I_enh = filterX(I, mask, theta, freq, params)
 names = struct('mean','filterMean', 'gauss','filterGauss', 'median','filterMedian', ...
                'wiener','filterWiener', 'butter','filterButter', 'notch','filterNotch', ...
                'firw','filterFIRW', 'gabor','filterGabor', 'stft','filterSTFT');
@@ -153,35 +200,134 @@ for k = 1:numel(f)
 end
 end
 
+function s = tern(c, a, b)
+if c, s = a; else, s = b; end
+end
+
+%% ===================== Adapter =====================
+function varargout = callFirst(fh, varargin)
+% Gọi fh với số đối số không vượt quá số đối số nó nhận; lấy 1 đầu ra đầu tiên.
+args = varargin;
+try
+    n = nargin(fh);
+    if n >= 0 && numel(args) > n, args = args(1:n); end
+catch
+end
+[varargout{1:max(1, nargout)}] = fh(args{:});
+end
+
+function theta = getOrient(fh, I, mask, cfg)
+% Trả theta theo CONVENTIONS mục 2 (vuông góc vân, [0, pi)), hợp lệ cho validateImageMask.
+op = cfg.orient;
+n = -1;
+try n = nargin(fh); catch, end
+if n == 4                                   % bản A4: estOrient(I, mask, blockSize, factor)
+    theta = fh(I, mask, op.blockSize, op.smoothFactor);
+else                                        % bản chuẩn: estOrient(I, mask, params)
+    theta = fh(I, mask, op);
+end
+if ~isStub(fh) && op.outputIsRidgeDir       % A4 trả hướng VÂN (đã cộng pi/2) -> đổi về chuẩn
+    theta = theta - pi/2;
+end
+theta = mod(theta, pi);
+theta(~isfinite(theta) | theta >= pi) = 0;  % mod có thể trả đúng pi do làm tròn
+end
+
+function freq = getFreq(fh, I, mask, theta, cfg)
+freq = callFirst(fh, I, mask, theta, cfg.freq);
+fr = cfg.freq.range;
+freq(~isfinite(freq)) = cfg.freq.default;
+freq = min(max(freq, fr(1)), fr(2));
+end
+
+function bank = makeBank(fh, clean, name, cfg, types, imgIdx)
+% Bộ ảnh nhiễu của 1 ảnh sạch. Thật: genNoisyBank của A3 (seed theo ảnh/loại/mức).
+if isStub(fh)
+    bank = fh(clean, name, cfg, types, imgIdx);
+else
+    bank = fh(clean, name, cfg, types);
+end
+end
+
+function Ienh = checkOutput(Ienh, I, fname)
+% Kiểm tra bộ lọc đúng hợp đồng (CONVENTIONS mục 3) rồi cắt về [0,1].
+if ~isequal(size(Ienh), size(I))
+    error('run_all:badSize', 'Bộ lọc %s trả sai kích thước', fname);
+end
+if ~isa(Ienh, 'double') || any(isnan(Ienh(:)))
+    error('run_all:badValue', 'Bộ lọc %s trả về kiểu không phải double hoặc có NaN', fname);
+end
+Ienh = min(max(Ienh, 0), 1);
+end
+
+%% ===================== Dữ liệu =====================
 function imgs = loadImageList(cfg, prepFn)
-% Đọc danh sách ảnh (cột 'file' trong CSV). Chưa có dữ liệu → ảnh vân giả.
+% Đọc danh sách ảnh (cột 'file' hoặc 'name' trong CSV), tìm ảnh trong data/raw (kể cả thư mục con).
 imgs = struct('name', {}, 'I', {});
 listFile = cfg.data.lists.(cfg.run.imageSet);
-if exist(listFile, 'file')
-    T = readtable(listFile, 'TextType', 'string');
-    if ~ismember('file', T.Properties.VariableNames)
-        error('run_all:list', '%s phải có cột "file"', listFile);
+files = readList(listFile);
+n = min(numel(files), cfg.run.maxImages);
+for k = 1:n
+    p = findImage(cfg.paths.raw, files{k});
+    if isempty(p)
+        warning('run_all:missing', 'Không thấy ảnh: %s (tìm trong %s)', files{k}, cfg.paths.raw);
+        continue;
     end
-    n = min(height(T), cfg.run.maxImages);
-    for k = 1:n
-        p = fullfile(cfg.paths.raw, char(T.file(k)));
-        if exist(p, 'file')
-            imgs(end+1).name = char(T.file(k)); %#ok<AGROW>
-            imgs(end).I = prepFn(p, cfg.prep);
-        else
-            warning('run_all:missing', 'Không thấy ảnh: %s', p);
-        end
+    I = callFirst(prepFn, p, cfg.prep);
+    if ~isa(I, 'double') || min(I(:)) < 0 || max(I(:)) > 1
+        error('run_all:badPrep', 'prepImage phải trả ảnh double thang [0,1] (ảnh %s)', files{k});
     end
+    imgs(end+1).name = files{k}; %#ok<AGROW>
+    imgs(end).I = I;
 end
 if isempty(imgs)
     if ~cfg.run.useDummyIfNoData
         error('run_all:nodata', 'Không có ảnh nào. Kiểm tra data/raw và %s', listFile);
     end
-    warning('run_all:dummy', 'Chưa có dữ liệu thật: dùng ảnh vân giả để chạy thử pipeline.');
+    warning('run_all:dummy', ...
+        '*** CHƯA CÓ DỮ LIỆU THẬT: dùng ảnh vân GIẢ để chạy thử pipeline (kết quả KHÔNG dùng được). ***');
     for k = 1:min(3, cfg.run.maxImages)
         imgs(end+1).name = sprintf('dummy_%d', k); %#ok<AGROW>
         imgs(end).I = makeDummyClean(k);
     end
+end
+end
+
+function files = readList(listFile)
+files = {};
+if ~exist(listFile, 'file'), return; end
+txt = fileread(listFile);
+txt = strrep(txt, char(13), '');
+lines = strsplit(txt, char(10));
+lines = lines(~cellfun(@(s) isempty(strtrim(s)), lines));
+if numel(lines) < 2, return; end
+hdr = lower(strtrim(strsplit(lines{1}, ',', 'CollapseDelimiters', false)));
+col = [];
+for c = 1:numel(hdr)
+    if ~isempty(strfind(hdr{c}, 'file')) || ~isempty(strfind(hdr{c}, 'name')) %#ok<STREMP>
+        col = c; break;
+    end
+end
+if isempty(col)
+    error('run_all:list', '%s phải có cột "file" (hoặc "name")', listFile);
+end
+for k = 2:numel(lines)
+    parts = strsplit(lines{k}, ',', 'CollapseDelimiters', false);
+    if numel(parts) >= col
+        s = strtrim(strrep(parts{col}, '"', ''));
+        if ~isempty(s), files{end+1} = s; end %#ok<AGROW>
+    end
+end
+end
+
+function p = findImage(rawDir, name)
+% Tìm 'name' trong data/raw và mọi thư mục con (zip có thể được giải nén thành data/raw/DB4_B/...)
+p = '';
+dirs = strsplit(genpath(rawDir), pathsep);
+for k = 1:numel(dirs)
+    if isempty(dirs{k}), continue; end
+    q = fullfile(dirs{k}, name);
+    if exist(q, 'file') == 2, p = q; return; end
 end
 end
 
@@ -193,29 +339,140 @@ I = 0.5 + 0.45*cos(2*pi*r/9 + 0.8*sin(X/37 + k));
 I = min(max(I, 0), 1);
 end
 
-function Ienh = checkOutput(Ienh, I, fname)
-% Kiểm tra bộ lọc đúng hợp đồng (CONVENTIONS mục 3) rồi cắt về [0,1].
-assert(isequal(size(Ienh), size(I)), 'run_all:badSize', ...
-    'Bộ lọc %s trả sai kích thước', fname);
-assert(isa(Ienh, 'double') && ~any(isnan(Ienh(:))), 'run_all:badValue', ...
-    'Bộ lọc %s trả về kiểu không phải double hoặc có NaN', fname);
-Ienh = min(max(Ienh, 0), 1);
+%% ===================== Bảng kết quả =====================
+function writeRaw(fn, rec)
+fid = fopen(fn, 'w');
+cl = onCleanup(@() fclose(fid)); %#ok<NASGU>
+fprintf(fid, 'image,noise,level,filter,psnr,ssim,P,R,F1,F1type,nfiq2,time\n');
+for k = 1:numel(rec)
+    r = rec(k);
+    fprintf(fid, '%s,%s,%d,%s,%.6g,%.6g,%.6g,%.6g,%.6g,%.6g,%.6g,%.6g\n', ...
+        r.image, r.noise, r.level, r.filter, r.psnr, r.ssim, r.P, r.R, r.F1, ...
+        r.F1type, r.nfiq2, r.time);
+end
+end
+
+function S = summarize(rec, filterLabel, noiseTypes)
+% Trung bình và độ lệch chuẩn (theo ảnh) cho mỗi (bộ lọc, loại nhiễu, mức).
+mets = {'psnr', 'ssim', 'P', 'R', 'F1', 'F1type', 'time'};
+rows = struct('filter', {}, 'noise', {}, 'level', {}, 'n', {}, 'm', {}, 's', {});
+fl = {rec.filter};  nz = {rec.noise};  lv = [rec.level];
+for f = 1:numel(filterLabel)
+    for t = 1:numel(noiseTypes)
+        sel = strcmp(fl, filterLabel{f}) & strcmp(nz, noiseTypes{t});
+        levels = unique(lv(sel));
+        for l = levels(:)'
+            idx = find(sel & lv == l);
+            m = zeros(1, numel(mets));  s = m;
+            for q = 1:numel(mets)
+                v = [rec(idx).(mets{q})];
+                v = v(~isnan(v));
+                if isempty(v)
+                    m(q) = NaN;  s(q) = NaN;
+                else
+                    m(q) = mean(v);
+                    if numel(v) > 1, s(q) = std(v); else, s(q) = 0; end
+                end
+            end
+            rows(end+1) = struct('filter', filterLabel{f}, 'noise', noiseTypes{t}, ...
+                'level', l, 'n', numel(idx), 'm', m, 's', s); %#ok<AGROW>
+        end
+    end
+end
+S.rows = rows;
+S.mets = mets;
+end
+
+function writeSummary(fn, S)
+fid = fopen(fn, 'w');
+cl = onCleanup(@() fclose(fid)); %#ok<NASGU>
+hdr = 'filter,noise,level,n';
+for q = 1:numel(S.mets)
+    hdr = [hdr, sprintf(',mean_%s,std_%s', S.mets{q}, S.mets{q})]; %#ok<AGROW>
+end
+fprintf(fid, '%s\n', hdr);
+for k = 1:numel(S.rows)
+    r = S.rows(k);
+    fprintf(fid, '%s,%s,%d,%d', r.filter, r.noise, r.level, r.n);
+    for q = 1:numel(S.mets), fprintf(fid, ',%.6g,%.6g', r.m(q), r.s(q)); end
+    fprintf(fid, '\n');
+end
+end
+
+function printSummary(S)
+fprintf('\n--- Tóm tắt (trung bình theo ảnh; PSNR dB | SSIM | F1 minutiae) ---\n');
+fprintf('%-14s %-11s %-3s %-3s %8s %7s %7s\n', 'filter', 'noise', 'lv', 'n', 'PSNR', 'SSIM', 'F1');
+for k = 1:numel(S.rows)
+    r = S.rows(k);
+    fprintf('%-14s %-11s %-3d %-3d %8.2f %7.3f %7.3f\n', r.filter, r.noise, r.level, r.n, ...
+        r.m(1), r.m(2), r.m(5));
+end
 end
 
 %% ===================== STUB (thay bằng file thật trong src/) =====================
-function I = stub_prepImage(src, ~)          % A2: src = đường dẫn hoặc ma trận
-if ischar(src) || isstring(src), I = imread(src); else, I = src; end
+function I = stub_prepImage(src, params)             % A2: src = đường dẫn hoặc ma trận
+if ischar(src) || isstring(src), I = imread(char(src)); else, I = src; end
 if size(I, 3) == 3, I = rgb2gray(I); end
 I = im2double(I);
+if nargin >= 2 && isstruct(params) && isfield(params, 'normalize') && params.normalize
+    % ROI thô (độ lệch chuẩn cục bộ, ngưỡng Otsu) -> chuẩn hóa mean/std trong ROI
+    s = localStd(I, 16);
+    sn = (s - min(s(:))) / max(max(s(:)) - min(s(:)), eps);
+    rough = sn > graythresh(sn);
+    if nnz(rough) < 0.05 * numel(I), rough = true(size(I)); end
+    m = mean(I(rough));  sd = std(I(rough));
+    if sd < eps, sd = 1; end
+    I = params.meanTarget + params.stdTarget * (I - m) / sd;
+    I = min(max(I, 0), 1);
+end
 end
 
-function mask = stub_roiMask(I, ~)           % A2
-mask = true(size(I));
+function mask = stub_roiMask(I, params)              % A2
+w = 16;  th = 0.10;
+if nargin >= 2 && isstruct(params)
+    if isfield(params, 'blockSize'), w = params.blockSize; end
+    if isfield(params, 'stdThresh'), th = params.stdThresh; end
+end
+mask = localStd(I, w) > th;
+mask = imclose(mask, diskSE(round(w/2)));
+mask = imfill(mask, 'holes');
+mask = imopen(mask, diskSE(4));
+L = bwlabel(mask);
+if max(L(:)) > 1                                      % giữ thành phần lớn nhất
+    cnt = accumarray(L(L > 0), 1);
+    [~, big] = max(cnt);
+    mask = (L == big);
+end
+mask = imerode(mask, diskSE(4));
+if ~any(mask(:)), mask = true(size(I)); end
 end
 
-function In = stub_addNoise(clean, ~, level, seed)   % A3: nhiễu cộng đơn giản
-rng(seed, 'twister');
-In = min(max(clean + 0.05*level*randn(size(clean)), 0), 1);
+function se = diskSE(r)
+% Phần tử cấu trúc hình đĩa bán kính r (ma trận logical, dùng được trực tiếp với imopen/imclose/imerode)
+[x, y] = meshgrid(-r:r);
+se = (x.^2 + y.^2) <= r^2;
+end
+
+function s = localStd(I, w)
+k = ones(w) / (w*w);
+m1 = imfilter(I, k, 'symmetric');
+m2 = imfilter(I.^2, k, 'symmetric');
+s = sqrt(max(m2 - m1.^2, 0));
+end
+
+function bank = stub_genNoisyBank(clean, ~, cfg, types, imgIdx)   % A3: nhiễu cộng đơn giản
+bank = struct('image', {}, 'type', {}, 'levelIdx', {}, 'level', {}, 'seed', {}, 'img', {});
+for t = 1:numel(types)
+    ti = find(strcmp(cfg.noise.typesAll, types{t}), 1);
+    for lv = 1:cfg.noise.nLevels
+        sd = cfg.seedFor(imgIdx, ti, lv);
+        prev = rng;  rng(sd, 'twister');
+        In = min(max(clean + 0.05*lv*randn(size(clean)), 0), 1);
+        rng(prev);
+        bank(end+1) = struct('image', '', 'type', types{t}, 'levelIdx', lv, ...
+            'level', 0.05*lv, 'seed', sd, 'img', In); %#ok<AGROW>
+    end
+end
 end
 
 function [theta, coh] = stub_estOrient(I, ~, ~)      % A4
