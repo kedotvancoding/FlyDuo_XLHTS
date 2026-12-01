@@ -1,5 +1,3 @@
-%% system
-clc; clear; close all;
 function out = butterLP(I, fc, n, usePad)
 
 
