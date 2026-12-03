@@ -1,3 +1,13 @@
 Bộ 10 ảnh turning bao gồm 10 ngón tay mỗi ngón 8 ảnh nhưng chỉ chọn ra 10 ảnh của 10 ngón có độ nét rõ và ảnh sạch của DB4.
 Bộ 10 ảnh turning được lưu trong tệp RAW
-Gồm 101_5.tif, 102_6.tif, 103_5.tif, 104_2.tif, 105_2.tif, 106_3.tif, 107_3.tif, 108_8.tif, 109_7.tif, 110_3.tif.
+filename,finger_id,impression
+101_5.tif,101,5
+102_6.tif,102,6
+103_5.tif,103,5
+104_2.tif,104,2
+105_2.tif,105,2
+106_3.tif,106,3
+107_3.tif,107,3
+108_8.tif,108,8
+109_7.tif,109,7
+110_3.tif,110,3
