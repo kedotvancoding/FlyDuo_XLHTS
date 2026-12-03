@@ -1,3 +1,14 @@
+% RUNNFIQ2 Cham diem chat luong anh van tay bang cong cu NFIQ2 v2.3.0 (CLI).
+% Chu ky: score = runNFIQ2(I, params)
+% Dau vao:
+%   I      : ma tran anh xam double HxW thang [0, 1] hoac duong dan file anh (char/string)
+%   params : struct cau hinh cfg.eval.nfiq2 (params.exe: duong dan nfiq2.exe;
+%            de trong '' se tu tim trong PATH hoac thu muc cai dat mac dinh)
+% Dau ra:
+%   score  : scalar double trong [0, 100] (diem cang cao chat luong cang tot),
+%            hoac NaN neu anh loi / chua cai NFIQ2
+% Nguoi phu trach: A8 - Le Duc
+
 function score = runNFIQ2(I, params)
     score = NaN;
 
@@ -8,7 +19,12 @@ function score = runNFIQ2(I, params)
     if isfield(params, 'exe') && ~isempty(params.exe)
         exeCmd = char(params.exe);
     else
-        exeCmd = 'nfiq2';
+        winDefault = 'C:\Program Files\NFIQ 2\bin\nfiq2.exe';
+        if isfile(winDefault)
+            exeCmd = winDefault;
+        else
+            exeCmd = 'nfiq2';
+        end
     end
 
     % Xac dinh duong dan file anh dau vao
@@ -34,7 +50,7 @@ function score = runNFIQ2(I, params)
         cleanupObj = onCleanup(@() deleteTempFile(imgPath)); %#ok<NASGU>
     end
 
-    % Goi lenh he thong (co -F bo qua loi thieu metadata DPI)
+    % Goi lenh CLI NFIQ2 v2.3.0 (-F: bo qua canh bao thieu metadata DPI)
     if isfile(exeCmd)
         cmd = sprintf('"%s" -F "%s"', exeCmd, imgPath);
     else
@@ -48,14 +64,70 @@ function score = runNFIQ2(I, params)
         return;
     end
 
-    % Trich xuat so diem tu dau ra stdout
-    tokens = regexp(strtrim(rawOut), '(\d+)', 'tokens');
-    if ~isempty(tokens)
-        val = str2double(tokens{end}{1});
-        if ~isnan(val) && val >= 0 && val <= 100
-            score = val;
+    % Phan tich dau ra CSV cua NFIQ2 v2.3.0 (lay dung cot QualityScore)
+    score = parseNFIQ2Csv(rawOut);
+end
+
+function score = parseNFIQ2Csv(rawOut)
+    score = NaN;
+    txt = strrep(rawOut, char(13), '');
+    lines = strsplit(txt, char(10));
+    lines = lines(~cellfun(@(s) isempty(strtrim(s)), lines));
+    if isempty(lines)
+        return;
+    end
+
+    % Tim dong tieu de chua cot 'QualityScore'
+    hdrIdx = 0;
+    qCol = 0;
+    for k = 1:numel(lines)
+        cols = splitCsvLine(lines{k});
+        idx = find(strcmpi(cols, 'QualityScore'), 1);
+        if ~isempty(idx)
+            hdrIdx = k;
+            qCol = idx;
+            break;
         end
     end
+
+    if hdrIdx > 0 && hdrIdx < numel(lines)
+        vals = splitCsvLine(lines{hdrIdx + 1});
+        if numel(vals) >= qCol
+            valStr = vals{qCol};
+            if strcmpi(valStr, 'NA') || strcmpi(valStr, 'NaN') || isempty(valStr)
+                return;
+            end
+            val = str2double(valStr);
+            if isfinite(val) && val >= 0 && val <= 100
+                score = val;
+            end
+        end
+        return;
+    end
+
+    % Du phong neu dau ra chi la 1 con so duy nhat
+    val = str2double(strtrim(lines{end}));
+    if isfinite(val) && val >= 0 && val <= 100
+        score = val;
+    end
+end
+
+function fields = splitCsvLine(line)
+    fields = {};
+    inQuotes = false;
+    buf = '';
+    for k = 1:length(line)
+        ch = line(k);
+        if ch == '"'
+            inQuotes = ~inQuotes;
+        elseif ch == ',' && ~inQuotes
+            fields{end+1} = strtrim(buf); %#ok<AGROW>
+            buf = '';
+        else
+            buf(end+1) = ch; %#ok<AGROW>
+        end
+    end
+    fields{end+1} = strtrim(buf);
 end
 
 function deleteTempFile(filepath)
