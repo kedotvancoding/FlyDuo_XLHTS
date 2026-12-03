@@ -1,3 +1,33 @@
 30 ảnh test của DB1, DB2, DB3
 các ảnh được ghi chú đẻ phân biệt sau tên ảnh
-
+filename,finger_id,impression
+101_3_DB1.tif,101,3
+102_2_DB1.tif,102,2
+103_7_DB1.tif,103,7
+104_4_DB1.tif,104,4
+105_8_DB1.tif,105,8
+106_8_DB1.tif,106,8
+107_8_DB1.tif,107,8
+108_5_DB1.tif,108,5
+109_8_DB1.tif,109,8
+110_3_DB1.tif,110,3
+101_1_DB2.tif,101,1
+102_6_DB2.tif,102,6
+103_4_DB2.tif,103,4
+104_5_DB2.tif,104,5
+105_3_DB2.tif,105,3
+106_3_DB2.tif,106,3
+107_3_DB2.tif,107,3
+108_4_DB2.tif,108,4
+109_5_DB2.tif,109,5
+110_5_DB2.tif,110,5
+101_3_DB3.tif,101,3
+102_2_DB3.tif,102,2
+103_3_DB3.tif,103,3
+104_6_DB3.tif,104,6
+105_4_DB3.tif,105,4
+106_2_DB3.tif,106,2
+107_1_DB3.tif,107,1
+108_3_DB3.tif,108,3
+109_4_DB3.tif,109,4
+110_6_DB3.tif,110,6
