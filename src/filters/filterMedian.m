@@ -1,13 +1,17 @@
-function I_enh = filterMedian(I_noisy, mask, theta, freq, params)
-% FILTERMEDIAN Median 2D baseline (nonlinear).
-% params.kernelSize: positive odd integer (default 3)
-    if nargin < 5 || isempty(params), params = struct(); end
-    if ~isfield(params,'kernelSize'), params.kernelSize = 3; end
-    N = params.kernelSize;
-    if ~isscalar(N) || N < 1 || mod(N,2) ~= 1 || N ~= floor(N)
-        error('filterMedian:kernelSize','kernelSize must be positive odd integer.');
+function I_enh = filterMedian(I, mask, theta, freq, params)
+% FILTERMEDIAN Nonlinear 2D median baseline.
+% Usage: I_enh = filterMedian(I, mask, theta, freq, params)
+% I: double HxW [0,1]; mask: logical HxW; theta: radians HxW;
+% freq: cycles/pixel HxW; params.kernelSize: positive odd integer.
+% I_enh: double HxW [0,1]. Owner: A5 (Ho Dat).
+    validateImageMask(I,mask,theta,freq,params);
+    if ~isstruct(params) || ~isscalar(params) || ~isfield(params,'kernelSize')
+        error('FLYDUO_A5:Params','Set params.kernelSize in config.m.');
     end
-    validateImageMask(I_noisy, mask, theta, freq);
-    filtered = medfilt2(I_noisy,[N N],'symmetric');
-    I_enh = combineROI(I_noisy,filtered,mask);
+    N = params.kernelSize;
+    if ~isnumeric(N) || ~isscalar(N) || ~isfinite(N) || N<1 || mod(N,2)~=1
+        error('FLYDUO_A5:KernelSize','Median kernelSize must be a positive odd integer.');
+    end
+    filtered = medfilt2(I,[N N],'symmetric');
+    I_enh = combineROI(I,filtered,mask);
 end

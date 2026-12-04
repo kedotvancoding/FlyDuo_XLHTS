@@ -1,45 +1,40 @@
-function [h, info] = designBP(N, fLow, fHigh, windowType)
-% DESIGNBP Window-method 1D FIR bandpass filter, frequencies cycles/pixel.
-% [h,info] = designBP(N,fLow,fHigh,windowType)
-% N odd: 9,15,21,31. 0 < fLow < fHigh < 0.5 cycles/pixel.
-% windowType: 'rectangular','bartlett','hann','hamming','blackman'.
-% h[n] = h_ideal[n] * w[n], with center-frequency gain normalized to 1.
-    if ~isscalar(N) || ~ismember(N,[9 15 21 31])
-        error('designBP:N','N must be one of 9,15,21,31.');
+function h = designBP(f1, f2, N, win)
+% DESIGNBP Design 1D linear-phase bandpass FIR by the window method (Bai 7).
+% Usage: h = designBP(f1, f2, N, win)
+% f1,f2: cutoff frequencies in cycles/sample, 0<f1<f2<0.5.
+% N: positive odd number of taps; win: rect/bartlett/hann/hamming/blackman.
+% h: N-by-1 real double, symmetric FIR coefficients.
+% Owner: A5 (Ho Dat). Follows group CONVENTIONS signature.
+    if ~isnumeric(f1) || ~isnumeric(f2) || ~isscalar(f1) || ...
+            ~isscalar(f2) || ~isreal(f1) || ~isreal(f2) || ...
+            ~isfinite(f1) || ~isfinite(f2) || ~(0<f1 && f1<f2 && f2<0.5)
+        error('FLYDUO_A5:Band','Require 0 < f1 < f2 < 0.5 cycles/sample.');
     end
-    if ~isscalar(fLow) || ~isscalar(fHigh) || ~isfinite(fLow) ...
-            || ~isfinite(fHigh) || fLow<=0 || fHigh>=0.5 || fLow>=fHigh
-        error('designBP:Frequencies','Require 0 < fLow < fHigh < 0.5 cycles/pixel.');
+    if ~isnumeric(N) || ~isscalar(N) || ~isreal(N) || ~isfinite(N) || ...
+            N<3 || mod(N,2)~=1
+        error('FLYDUO_A5:N','N must be odd and >=3.');
     end
-    t = (-(N-1)/2:(N-1)/2).';
-    % MATLAB sinc(x) = sin(pi*x)/(pi*x).
-    hIdeal = 2*fHigh*sinc(2*fHigh*t) - 2*fLow*sinc(2*fLow*t);
-    switch lower(char(windowType))
-        case {'rectangular','rect','boxcar'}
+    if ~(ischar(win) || (isstring(win) && isscalar(win)))
+        error('FLYDUO_A5:Window','win must be a text scalar.');
+    end
+    n = (0:N-1).';
+    m = n-(N-1)/2;
+    hIdeal = 2*f2*sinc(2*f2*m)-2*f1*sinc(2*f1*m);
+    switch lower(char(win))
+        case 'rect'
             w = ones(N,1);
-            name = 'rectangular';
         case 'bartlett'
-            w = 1-abs(2*t/(N-1));
-            name = 'bartlett';
-        case {'hann','hanning'}
-            w = 0.5+0.5*cos(2*pi*t/(N-1));
-            name = 'hann';
+            w = 1-abs(2*m/(N-1));
+        case 'hann'
+            w = 0.5-0.5*cos(2*pi*n/(N-1));
         case 'hamming'
-            w = 0.54+0.46*cos(2*pi*t/(N-1));
-            name = 'hamming';
+            w = 0.54-0.46*cos(2*pi*n/(N-1));
         case 'blackman'
-            w = 0.42+0.5*cos(2*pi*t/(N-1))+0.08*cos(4*pi*t/(N-1));
-            name = 'blackman';
+            w = 0.42-0.5*cos(2*pi*n/(N-1))+0.08*cos(4*pi*n/(N-1));
         otherwise
-            error('designBP:Window','Unknown window: %s',char(windowType));
+            error('FLYDUO_A5:Window','Use rect/bartlett/hann/hamming/blackman.');
     end
     h = hIdeal.*w;
-    fCenter = (fLow+fHigh)/2;
-    gainCenter = abs(sum(h.*exp(-1i*2*pi*fCenter*(0:N-1).')));
-    if gainCenter < 1e-10
-        error('designBP:SmallGain','Too small center-frequency gain. Increase N or band width.');
-    end
-    h = h/gainCenter;
-    info = struct('phaseDelaySamples',(N-1)/2,'N',N,'fLow',fLow,'fHigh',fHigh,'fCenter',fCenter, ...
-                  'windowType',name,'window',w,'hIdeal',hIdeal,'gainCenterBeforeNormalization',gainCenter);
+    % Symmetric coefficients => linear-phase FIR. No extra gain normalization:
+    % this is exactly the window-method h[n]=hIdeal[n]*w[n] in Bai 7.
 end

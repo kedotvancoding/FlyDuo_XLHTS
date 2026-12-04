@@ -1,23 +1,26 @@
-function I_enh = filterGauss(I_noisy, mask, theta, freq, params)
-% FILTERGAUSS Gaussian 2D baseline.
-% params.kernelSize: odd positive integer (default 5)
-% params.sigma: Gaussian std in pixels (default 1)
-    if nargin < 5 || isempty(params), params = struct(); end
-    if ~isfield(params,'kernelSize'), params.kernelSize = 5; end
-    if ~isfield(params,'sigma'), params.sigma = 1; end
-    N = params.kernelSize;
-    sigma = params.sigma;
-    if ~isscalar(N) || N < 1 || mod(N,2) ~= 1 || N ~= floor(N)
-        error('filterGauss:kernelSize','kernelSize must be positive odd integer.');
+function I_enh = filterGauss(I, mask, theta, freq, params)
+% FILTERGAUSS Fixed-kernel Gaussian 2D linear smoothing baseline.
+% Usage: I_enh = filterGauss(I, mask, theta, freq, params)
+% I: double HxW [0,1]; mask: logical HxW; theta: radians HxW;
+% freq: cycles/pixel HxW; params.kernelSize: odd integer;
+% params.sigma: positive standard deviation (pixel).
+% I_enh: double HxW [0,1]. Owner: A5 (Ho Dat).
+    validateImageMask(I,mask,theta,freq,params);
+    if ~isstruct(params) || ~isscalar(params) || ...
+            ~isfield(params,'kernelSize') || ~isfield(params,'sigma')
+        error('FLYDUO_A5:Params','Set kernelSize and sigma in config.m.');
     end
-    if ~isscalar(sigma) || ~isfinite(sigma) || sigma <= 0
-        error('filterGauss:sigma','sigma must be positive.');
+    N = params.kernelSize; sigma = params.sigma;
+    if ~isnumeric(N) || ~isscalar(N) || ~isfinite(N) || N<1 || mod(N,2)~=1
+        error('FLYDUO_A5:KernelSize','Gaussian kernelSize must be a positive odd integer.');
     end
-    validateImageMask(I_noisy, mask, theta, freq);
-    coords = -(N-1)/2:(N-1)/2;
-    [X,Y] = meshgrid(coords,coords);
+    if ~isnumeric(sigma) || ~isscalar(sigma) || ~isfinite(sigma) || sigma<=0
+        error('FLYDUO_A5:Sigma','Gaussian sigma must be positive.');
+    end
+    c = -(N-1)/2:(N-1)/2;
+    [X,Y] = meshgrid(c,c);
     kernel = exp(-(X.^2+Y.^2)/(2*sigma^2));
     kernel = kernel/sum(kernel(:));
-    filtered = imfilter(I_noisy,kernel,'symmetric','same','conv');
-    I_enh = combineROI(I_noisy,filtered,mask);
+    filtered = imfilter(I,kernel,'symmetric','same','conv');
+    I_enh = combineROI(I,filtered,mask);
 end
