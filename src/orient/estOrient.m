@@ -1,4 +1,15 @@
 function [theta, coh] = estOrient(I, mask, params)
+% ESTORIENT Estimate local ridge orientation (perpendicular to ridge) and coherence.
+% Signature: [theta, coh] = estOrient(I, mask, params)
+% Inputs:
+%   I      - double HxW, 1-channel grayscale fingerprint image in [0, 1]
+%   mask   - logical HxW, true inside ROI
+%   params - struct (cfg.orient) with fields: blockSize (16), smoothSigma (8)
+% Outputs:
+%   theta  - double HxW, orientation angle in [0, pi) rad (gradient direction, no +pi/2)
+%   coh    - double HxW, orientation coherence in [0, 1]
+% Owner: A4 (Thanh Cuong)
+
     if nargin < 2 || isempty(mask)
         mask = true(size(I));
     else
@@ -17,6 +28,8 @@ function [theta, coh] = estOrient(I, mask, params)
 
     if isfield(params, 'smoothSigma') && ~isempty(params.smoothSigma)
         smoothSigma = params.smoothSigma;
+    elseif isfield(params, 'smoothFactor') && ~isempty(params.smoothFactor)
+        smoothSigma = params.smoothFactor * (blockSize / 2);
     else
         smoothSigma = 8;
     end
