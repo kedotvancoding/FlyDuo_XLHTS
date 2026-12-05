@@ -1,0 +1,47 @@
+=== run_all | stage M1 | tap tuning | 05-Dec-2026 22:42:21 ===
+
+Mo-dun           Trang thai
+prepImage        STUB (file la script: xoa lenh clc/clear truoc dong function)
+roiMask          STUB (file la script: xoa lenh clc/clear truoc dong function)
+addNoise         ok
+estOrient        ok
+estFreq          STUB (chua co file)
+postprocess      ok
+matchMinutiae    ok
+evalQuality      ok
+runNFIQ2         ok
+filterMean       ok
+filterMean       ok
+filterGauss      ok
+filterMedian     ok
+filterWiener     ok
+filterButter     ok
+filterNotch      ok
+
+So anh: 10 | loai nhieu: awgn,saltpepper,speckle | bo loc: mean3,mean5,gauss,median,wiener,butter,notch
+[1/10] 101_5.tif
+[2/10] 102_6.tif
+[3/10] 103_5.tif
+[4/10] 104_2.tif
+[5/10] 105_2.tif
+[6/10] 106_3.tif
+[7/10] 107_3.tif
+[8/10] 108_8.tif
+[9/10] 109_7.tif
+[10/10] 110_3.tif
+
+Xong 720 luot danh gia, 0 luot loc bi loi.
+
+Bo loc         PSNR     SSIM       F1    time(s)
+noisy         18.28    0.476    0.522     0.0000
+mean3         25.17    0.726    0.788     0.0044
+mean5         22.53    0.669    0.726     0.0039
+gauss         25.13    0.747    0.799     0.0038
+median        26.21    0.760    0.793     0.0106
+wiener        22.73    0.675    0.709     0.0086
+butter        23.40    0.706    0.764     0.0579
+notch         18.28    0.476    0.522     0.0402
+
+Da ghi: D:\project_school\3. Môn Chuyên ngành\XLTHS\test\FlyDuo_XLHTS-main\results\M1\raw_results.csv
+        D:\project_school\3. Môn Chuyên ngành\XLTHS\test\FlyDuo_XLHTS-main\results\M1\baseline_table.csv
+        D:\project_school\3. Môn Chuyên ngành\XLTHS\test\FlyDuo_XLHTS-main\results\M1\run_log.txt
