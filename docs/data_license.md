@@ -82,13 +82,16 @@ img = img + randn(h, w) * noise * 255;
 img = min(max(img, 0), 255);
 end`
 
-*FVC2004: tải được từ trang chính thức, Link dùng: http://bias.csr.unibo.it/fvc2004/download.asp ,
+**FVC2004: tải được từ trang chính thức, Link dùng: http://bias.csr.unibo.it/fvc2004/download.asp ,
 đã tải và giải nén OK DB1_B, DB2_B, DB3_B, DB4_B (sửa theo bộ thực tế), mỗi bộ đủ ảnh.
 Quyền sử dụng: trang chính thức không nêu điều khoản sử dụng (đã đọc bởi https://awesome.ecosyste.ms/projects/github.com%2Frobertvazan%2Ffingerprint-datasets ).
 Nhóm chỉ dùng cho đồ án học tập, không phân phối lại, không đưa ảnh lên Git,
-và trích dẫn Maio et al., ICBA 2004.
+và trích dẫn Maio et al., ICBA 2004.**
+
 Chưa có xác nhận bằng văn bản về quyền đăng ảnh minh họa; chỉ dùng vài ảnh minh họa
 kèm ghi nguồn, nếu cần chắc chắn sẽ hỏi giảng viên.
 
 Lưu ý: mỗi bộ _B chỉ có 10 ngón, nên DB4 một mình không đủ 40 ngón (10 tuning + 30 test khác ngón).
 Đề xuất: tôi tải thêm DB1, DB3, DB2 của FVC2004 (DB4 là ảnh tổng hợp, dùng làm ảnh sạch).
+
+**Kết luận turning và test: Ảnh turning là ảnh tổng hợp, ảnh test là ảnh thật với kích thước khac nhau tương ứng với các DB, do đó tham số tùy chỉnh trên turning có thể chứa tối ưu cho test.**
