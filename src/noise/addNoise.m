@@ -25,7 +25,7 @@ function noisy = addNoise(clean, type, level, seed, opts)
 %                            dinh pho tai +-(fx, fy) (xem noisePeaks)
 %   Dau ra
 %     noisy : double, cung kich thuoc clean, da kep ve [0,1]
-%   Nguoi phu trach: A3 (Minh Duc)
+
 
     if nargin < 5 || isempty(opts), opts = struct(); end
     validateattributes(clean, {'numeric'}, {'2d', 'nonempty', 'real'}, mfilename, 'clean');
