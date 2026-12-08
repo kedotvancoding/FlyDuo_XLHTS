@@ -10,7 +10,7 @@ function plotNoiseSpectra(I, label, imgIdx, cfg, outDir, types)
 %     spectrum_<loai>_<label>.png      hang tren: anh (sach + cac muc); hang duoi: pho 2D.
 %                                      Nhieu tuan hoan: vong tron do = dinh ly thuyet.
 %     spectrum_overview_<label>.png    sach + moi loai o muc 2, de dua vao bao cao.
-%   Nguoi phu trach: A3 (Minh Duc)
+
 
     if nargin < 6 || isempty(types), types = cfg.noise.typesAll; end
     if ~exist(outDir, 'dir'), mkdir(outDir); end
