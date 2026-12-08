@@ -1,5 +1,4 @@
 %% system
-clc; clear; close all;
 function [roi, thr] = roiMask(img, varargin)
 %ROIMASK Mat na vung co van (ROI) cua anh van tay, dua tren do lech chuan theo khoi.
 %
