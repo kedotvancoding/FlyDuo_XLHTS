@@ -17,7 +17,7 @@ function [P, peaks] = noisePeaks(cfg, sz, mode, img, nMax)
 %     peaks : K x 2 [fx fy] chu ky/pixel, MOT dinh moi cap doi xung (nua mat phang
 %             fx > 0), sap theo ban kinh tang. Dung truc tiep:
 %               cfg.filters.notch.peaks = peaks;   % filterNotch tu them dinh doi xung
-%   Nguoi phu trach: A3 (Minh Duc)
+
 
     if nargin < 3 || isempty(mode), mode = 'analytic'; end
     M = sz(1);  N = sz(2);
