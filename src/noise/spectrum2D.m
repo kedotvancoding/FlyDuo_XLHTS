@@ -16,7 +16,7 @@ function [S, fx, fy] = spectrum2D(I, varargin)
 %     fx, fy : truc tan so, chu ky/pixel, tu -0.5 den ~0.5 (fx theo cot, fy theo hang)
 %              S(r, c) ung voi (fx(c), fy(r)); tan so 0 nam o r = floor(M/2)+1, c = floor(N/2)+1
 %   Da tru trung binh (bo thanh phan DC) truoc khi tinh pho.
-%   Nguoi phu trach: A3 (Minh Duc)
+
 
     doPlot = true;
     useWin = true;
