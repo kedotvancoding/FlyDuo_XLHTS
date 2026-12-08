@@ -9,7 +9,7 @@ function T = genNoiseSet(files, loadFn, cfg, types, manifestPath)
 %   manifestPath : (tuy chon) CSV ghi image, imgIdx, type, typeIdx, levelIdx, level, seed, checksum
 %   Khong luu anh nhieu: cung (imgIdx, typeIdx, levelIdx, baseSeed) luon sinh lai dung y het;
 %   checksum trong manifest de doi chieu khi chay lai.
-%   Nguoi phu trach: A3 (Minh Duc)
+
     rows = {};
     for i = 1:numel(files)
         I    = loadFn(files{i});
