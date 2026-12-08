@@ -39,8 +39,11 @@ cfg.noise.speckle.levels    = [0.04 0.10 0.20];   % phuong sai
 cfg.noise.blur.levels       = [1 2 3];            % sigma Gaussian (px)
 cfg.noise.blur.contrast     = [0.85 0.70 0.55];   % he so giam tuong phan
 cfg.noise.background.levels = [0.2 0.4 0.6];      % bien do
-cfg.noise.periodic.levels   = [0.10 0.20 0.30];   % TAM THOI, chot o M1 cung A3
-cfg.noise.dry.levels        = [0.10 0.20 0.30];   % TAM THOI, chot o M1 cung A3
+cfg.noise.periodic.levels   = [0.10 0.20 0.30];   % bien do moi song sin (A1 chot 8/12)
+cfg.noise.periodic.fIn      = 0.11;               % trong vanh tan so van (~1/9)
+cfg.noise.periodic.fOut     = 0.30;               % ngoai vanh
+cfg.noise.periodic.angle    = pi/4;               % huong lan truyen cua song
+cfg.noise.dry.levels        = [0.10 0.20 0.30];   % ti le mat na lam dut van (A1 chot 8/12)
 
 %% 5. Huong va tan so (A4)
 cfg.orient.blockSize   = 16;
@@ -57,15 +60,18 @@ cfg.filters.mean   = cfg.filters.mean5;                 % ten ngan cho checkClea
 cfg.filters.gauss  = struct('kernelSize', 5, 'sigma', 1);
 cfg.filters.median = struct('kernelSize', 3);
 cfg.filters.wiener = struct('kernelSize', 5, 'noiseVariance', []);
-cfg.filters.butter = struct('fc', 0.15, 'order', 4);    % thong thap toan cuc, fc chu ky/pixel
-cfg.filters.notch  = struct('peaks', zeros(0, 2), 'D0', 0.01, 'order', 2);  % peaks [fu fv] do A3 cap
+cfg.filters.butter = struct('fc', 0.15, 'n', 4);        % thong thap toan cuc, fc chu ky/pixel, n = bac
+% notch: dinh pho = vi tri song sin cua nhieu tuan hoan [fx fy] (chu ky/pixel); A3 cap, xem addNoise 'periodic'
+pk = cfg.noise.periodic;
+cfg.filters.notch  = struct('peaks', [pk.fIn*cos(pk.angle) pk.fIn*sin(pk.angle); pk.fOut*cos(pk.angle) pk.fOut*sin(pk.angle)], ...
+                            'D0', 0.01, 'n', 2);
 
 % 3 ho loc chinh
 cfg.filters.firw  = struct('window', 'hamming', 'N', 21, 'nTheta', 16, ...
                            'bpRel', 0.4, 'lpCut', 0.05);
 cfg.filters.gabor = struct('nTheta', 16, 'nFreq', 9, 'sigmaK', 5/12, ...
                            'freqRange', cfg.freq.range);
-cfg.filters.stft  = struct('W', 32, 'step', 16, 'order', 4);   % A7 cai filterSTFT se doc cac field nay
+cfg.filters.stft  = struct('W', 32, 'stepFrac', 0.5, 'n', 3, 'bw', 0.10, 'angBW', pi/4);   % A7: filterSTFT doc cac field nay
 
 % 4 baseline cho luoi chinh: DE XUAT, chot cung A5 o M1 (ghi ly do vao docs/baseline_choice.md)
 cfg.baselines = {'mean5', 'gauss', 'median', 'wiener'};
@@ -95,9 +101,3 @@ cfg.stage.FINAL.noise     = cfg.noise.typesGrid;
 cfg.stage.FINAL.filters   = [cfg.baselines, {'firw', 'gabor', 'stft'}];
 cfg.stage.FINAL.maxImages = 30;
 end
-%% Miền tần số STFT:
-cfg.filters.stft.W = 32;
-cfg.filters.stft.stepFrac = 0.5;
-cfg.filters.stft.n = 3;
-cfg.filters.stft.bw = 0.10;
-cfg.filters.stft.angBW = pi/4;
