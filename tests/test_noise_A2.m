@@ -1,6 +1,6 @@
 % TEST_NOISE_A2  Kiem thu bo sinh nhieu (typesAll x nLevels muc) tren ANH THAT cua A2 (tap tuning).
 % Can anh trong data/raw (khong nam trong Git); thieu anh thi in SKIP. In PASS hoac bao loi.
-% Nguoi phu trach: A3 (Minh Duc)
+
 root = fileparts(faileparts(mfilename('fullpath')));
 addpath(genpath(fullfile(root, 'src')));
 addpath(fullfile(root, 'config'));
