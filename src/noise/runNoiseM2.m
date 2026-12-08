@@ -10,7 +10,7 @@ function runNoiseM2(nSpec)
 %     noise_levels_table.csv                                   MSE / PSNR tung (anh, loai, muc) tren tuning
 %     notch_peaks.csv                                          dinh pho nhieu tuan hoan cho A7
 %   Chay duoc tu bat ky thu muc nao. Can anh trong data/raw (khong nam trong Git).
-%   Nguoi phu trach: A3 (Minh Duc)
+
 
     if nargin < 1, nSpec = 2; end
     root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
