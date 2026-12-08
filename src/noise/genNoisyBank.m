@@ -14,7 +14,7 @@ function bank = genNoisyBank(I, imgId, cfg, types)
 %     bank(k) : image, type, typeIdx, levelIdx, level, seed, img
 %   Seed = cfg.seedFor(imgIdx, typeIdx, levelIdx) (CONVENTIONS muc 4), dung y het
 %   run_all.m, nen bank(k).img giong het anh nhieu ma run_all dua vao bo loc.
-%   Nguoi phu trach: A3 (Minh Duc)
+
 
     if nargin < 3 || isempty(cfg), cfg = struct(); end
     L  = noiseLevels(cfg);
