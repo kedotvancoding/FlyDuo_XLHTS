@@ -1,5 +1,4 @@
 %% system
-clc; clear; close all;
 function [normImg, roi, info] = prepImage(img, varargin)
 %PREPIMAGE Chuan hoa + tao mat na ROI cho anh van tay (buoc 2 cua quy trinh).
 %
