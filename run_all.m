@@ -97,7 +97,9 @@ for i = 1:nImg
     fprintf('[%d/%d] %s\n', i, nImg, files{i});
 
     % anh sach: chuan hoa + ROI (mask tinh tu anh sach)
-    I = callWithParams(fn.prepImage, src, cfg.prep);
+    img = imread(src);                                  % prepImage (A2) nhan ma tran anh, khong nhan duong dan
+    if size(img, 3) == 3, img = rgb2gray(img); end
+    I = callWithParams(fn.prepImage, img, cfg.prep);
     I = min(max(double(I), 0), 1);
     mask = logical(callWithParams(fn.roiMask, I, cfg.mask));
     if ~isequal(size(mask), size(I)), error('run_all:mask', 'mask va anh khac kich thuoc.'); end
@@ -374,6 +376,7 @@ for k = 1:numel(lines)
         break;
     end
 end
+
 if start == 0, error('run_all:list', 'Khong thay dong tieu de (filename/file/name) trong %s', listFile); end
 for k = start+1:numel(lines)
     parts = strsplit(lines{k}, ',');
@@ -391,8 +394,8 @@ map = {
     'gauss',  'filterGauss',  @(I,m,t,f,p) filterGauss(I,m,t,f,p);
     'median', 'filterMedian', @(I,m,t,f,p) filterMedian(I,m,t,f,p);
     'wiener', 'filterWiener', @(I,m,t,f,p) filterWiener(I,m,t,f,p);
-    'butter', 'filterButter', @(I,m,t,f,p) filterButter(I, p.fc, p.order);
-    'notch',  'filterNotch',  @(I,m,t,f,p) filterNotch(I, p.peaks, p.D0, p.order);
+    'butter', 'filterButter', @(I,m,t,f,p) filterButter(I,m,t,f,p);
+    'notch',  'filterNotch',  @(I,m,t,f,p) filterNotch(I,m,t,f,p);
     'firw',   'filterFIRW',   @(I,m,t,f,p) filterFIRW(I,m,t,f,p);
     'gabor',  'filterGabor',  @(I,m,t,f,p) filterGabor(I,m,t,f,p);
     'stft',   'filterSTFT',   @(I,m,t,f,p) filterSTFT(I,m,t,f,p);
