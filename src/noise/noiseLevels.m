@@ -4,7 +4,7 @@ function L = noiseLevels(cfg)
 %   Y nghia muc: awgn = sigma | saltpepper = ti le pixel | speckle = PHUONG SAI |
 %   blur = sigma Gaussian (px) | background = bien do dinh-dinh |
 %   periodic = bien do moi song sin | dry = ti le mat na lam dut van.
-%   Nguoi phu trach: A3 (Minh Duc)
+
     L.awgn       = [0.05 0.10 0.20];
     L.saltpepper = [0.02 0.05 0.10];
     L.speckle    = [0.04 0.10 0.20];
