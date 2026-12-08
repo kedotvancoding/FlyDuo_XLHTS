@@ -1,5 +1,5 @@
 % TEST_ADDNOISE  Kiem thu addNoise cho ca 7 loai nhieu (anh tong hop, khong can du lieu).
-% In PASS hoac bao loi. Chay duoc tu bat ky thu muc nao. Nguoi phu trach: A3 (Minh Duc)
+% In PASS hoac bao loi. Chay duoc tu bat ky thu muc nao. 
 root = fileparts(fileparts(mfilename('fullpath')));
 addpath(genpath(fullfile(root, 'src')));
 
