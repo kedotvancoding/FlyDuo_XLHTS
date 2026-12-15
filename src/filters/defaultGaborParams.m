@@ -15,14 +15,24 @@ function p = defaultGaborParams()
 
 p.nTheta      = 16;          % so huong, cach deu trong [0, pi)
 p.nFreq       = 9;           % so muc tan so, cach deu
-p.freqRange   = [1/15, 1/5]; % [fmin fmax] chu ky/pixel (= cfg.freq.range)
+p.freqRange   = cfgFreqRange(); % [fmin fmax] chu ky/pixel, lay tu cfg.freq.range
 p.sigmaK      = 5/12;        % sigma = sigmaK / f  (= cfg.filters.gabor.sigmaK)
 p.thetaOffset = 0;           % cong them vao theta khi dung kernel
 p.gainComp    = true;        % chia dap ung cho do loi cua kernel -> bien do khong phu thuoc f
 p.interp      = false;       % true: noi suy tuyen tinh giua 2 huong lan can (chong vet o vuong)
 p.sigmaMul    = 1;           % he so nhan sigma (sigma = sigmaMul * sigmaK / f), dung de khao sat
-p.outputMode  = 'rescale';   % 'rescale' -> [0,1] ; 'raw' -> dap ung tho cua bo loc
+p.outputMode  = 'rescale';   % 'rescale' | 'match' | 'raw' (xem filterGabor)
+p.targetMean  = 0.5;         % dung cho 'match' (= cfg.prep.TargetMean)
+p.targetStd   = 0.2;         % dung cho 'match' (= cfg.prep.TargetStd)
 p.clipPct     = [1 99];      % phan vi cat khi rescale (phan tram)
-p.bgValue     = 1;           % gia tri ngoai mat na (1 = nen trang, van toi)
 p.padding     = 'symmetric'; % kieu dem bien cho imfilter
+end
+
+function r = cfgFreqRange()
+% Dai tan so chung cua nhom: chi khai bao MOT cho trong config/config.m.
+if exist('config', 'file') ~= 2
+    addpath(fullfile(fileparts(mfilename('fullpath')), '..', '..', 'config'));
+end
+cfg = config();
+r = cfg.freq.range;
 end

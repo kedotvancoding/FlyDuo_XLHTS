@@ -70,7 +70,8 @@ cfg.filters.notch  = struct('peaks', [pk.fIn*cos(pk.angle) pk.fIn*sin(pk.angle);
 cfg.filters.firw  = struct('window', 'hamming', 'N', 21, 'nTheta', 16, ...
                            'bpRel', 0.4, 'lpCut', 0.05);
 cfg.filters.gabor = struct('nTheta', 16, 'nFreq', 9, 'sigmaK', 5/12, ...
-                           'freqRange', cfg.freq.range);
+                           'freqRange', cfg.freq.range, ...
+                           'sigmaMul', 0.5, 'interp', true, 'outputMode', 'match');
 cfg.filters.stft  = struct('W', 32, 'stepFrac', 0.5, 'n', 3, 'bw', 0.10, 'angBW', pi/4);   % A7: filterSTFT doc cac field nay
 
 % 4 baseline cho luoi chinh: DE XUAT, chot cung A5 o M1 (ghi ly do vao docs/baseline_choice.md)

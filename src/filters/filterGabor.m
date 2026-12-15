@@ -8,7 +8,12 @@ function I_enh = filterGabor(I_noisy, mask, theta, freq, params)
 %   freq    : ban do tan so (chu ky/pixel)
 %   params  : cfg.filters.gabor (co the thieu truong -> lay mac dinh); co the dua
 %             san params.bank (tu gaborBank) de khong phai dung lai moi lan goi.
-%   I_enh   : double, cung kich thuoc I_noisy, khong NaN.
+%   I_enh   : double, cung kich thuoc I_noisy, khong NaN. Ngoai mask: giu nguyen
+%             anh dau vao (cung quy uoc voi combineROI cua cac baseline).
+%   params.outputMode:
+%     'rescale' gian phan vi clipPct ve [0,1]
+%     'match'   dua dap ung trong mask ve trung binh targetMean, do lech targetStd
+%     'raw'     dap ung tho (trong mask)
 %
 %   Moi pixel trong mask dung kernel gan nhat voi (theta, freq) cua no;
 %   neu params.interp = true thi noi suy giua 2 huong lan can (tan so van lay muc gan nhat).
@@ -76,23 +81,25 @@ else
 end
 
 % ---- dau ra
+I_enh = I;                        % ngoai ROI giu nguyen anh dau vao
+if ~any(mask(:)), return; end
+v = out(mask);
 switch lower(p.outputMode)
     case 'raw'
-        I_enh = out;
-        I_enh(~mask) = 0;
-    otherwise   % 'rescale'
-        v = sort(out(mask));
-        if isempty(v)
-            I_enh = p.bgValue * ones(size(I));
-            return
-        end
+        I_enh(mask) = v;
+    case 'match'
+        s = std(v);
+        if s < eps, s = 1; end
+        I_enh(mask) = min(max(p.targetMean + (v - mean(v)) * (p.targetStd / s), 0), 1);
+    case 'rescale'
+        v = sort(v);
         n  = numel(v);
         lo = v(max(1, round(p.clipPct(1) / 100 * n)));
         hi = v(min(n, max(1, round(p.clipPct(2) / 100 * n))));
         if hi <= lo, hi = lo + eps; end
-        I_enh = (out - lo) / (hi - lo);
-        I_enh = min(max(I_enh, 0), 1);
-        I_enh(~mask) = p.bgValue;
+        I_enh(mask) = min(max((out(mask) - lo) / (hi - lo), 0), 1);
+    otherwise
+        error('filterGabor:outputMode', 'outputMode phai la rescale, match hoac raw.');
 end
 end
 

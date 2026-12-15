@@ -49,7 +49,7 @@ pc = defaultGaborParams();  pc.interp = true;
 Ro = filterGabor(I, mk2, thN, frN, pc);
 assert(all(isfinite(Ro(:))), '(4) dau ra co NaN');
 assert(min(Ro(:)) >= 0 && max(Ro(:)) <= 1, '(4) dau ra ngoai [0,1]');
-assert(all(Ro(~mk2) == pc.bgValue), '(4) ngoai mat na phai bang bgValue');
+assert(isequal(Ro(~mk2), I(~mk2)), '(4) ngoai mat na phai giu nguyen anh dau vao');
 disp('(4) NaN va [0,1]: DAT');
 
 %% (5) kich thuoc kernel theo sigmaMul (f = 0.1)
@@ -74,5 +74,16 @@ fprintf('Anh xoay, nhieu 0.30: nhieu %.2f | gan nhat %.2f | noi suy %.2f dB\n', 
 assert(p1 > p0 - 0.1, '(6) noi suy te hon gan nhat qua 0.1 dB');
 assert(p0 > pN + 8,   '(6) Gabor phai nang >= 8 dB tren anh xoay');
 disp('(6) anh xoay: DAT');
+
+%% (7) che do match va freqRange lay tu config
+pm = defaultGaborParams();  pm.outputMode = 'match';
+Em = filterGabor(In, ms, ths, frs, pm);
+assert(isequal(Em(~ms), In(~ms)), '(7) match: ngoai mat na phai giu nguyen');
+assert(abs(mean(Em(ms)) - pm.targetMean) < 0.03, '(7) match: trung binh trong mat na lech');
+assert(abs(std(Em(ms)) - pm.targetStd) < 0.03, '(7) match: do lech chuan trong mat na lech');
+cfg = config();
+assert(isequal(pm.freqRange, cfg.freq.range), '(7) freqRange phai bang cfg.freq.range');
+assert(isequal(filterGabor(In, false(size(In)), ths, frs, pm), In), '(7) mask rong phai tra lai anh vao');
+disp('(7) match, freqRange, mask rong: DAT');
 
 fprintf('PASS test_gabor_tuan2\n');

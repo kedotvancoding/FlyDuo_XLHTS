@@ -1,11 +1,11 @@
-=== run_all | stage M1 | tap tuning | 05-Dec-2026 22:42:21 ===
+=== run_all | stage M1 | tap tuning | 15-Dec-2026 21:20:11 ===
 
 Mo-dun           Trang thai
-prepImage        STUB (file la script: xoa lenh clc/clear truoc dong function)
-roiMask          STUB (file la script: xoa lenh clc/clear truoc dong function)
+prepImage        ok
+roiMask          ok
 addNoise         ok
 estOrient        ok
-estFreq          STUB (chua co file)
+estFreq          ok
 postprocess      ok
 matchMinutiae    ok
 evalQuality      ok
@@ -33,15 +33,15 @@ So anh: 10 | loai nhieu: awgn,saltpepper,speckle | bo loc: mean3,mean5,gauss,med
 Xong 720 luot danh gia, 0 luot loc bi loi.
 
 Bo loc         PSNR     SSIM       F1    time(s)
-noisy         18.28    0.476    0.522     0.0000
-mean3         25.17    0.726    0.788     0.0044
-mean5         22.53    0.669    0.726     0.0039
-gauss         25.13    0.747    0.799     0.0038
-median        26.21    0.760    0.793     0.0106
-wiener        22.73    0.675    0.709     0.0086
-butter        23.40    0.706    0.764     0.0579
-notch         18.28    0.476    0.522     0.0402
+noisy         18.39    0.686    0.592     0.0000
+mean3         23.89    0.865    0.827     0.0013
+mean5         19.81    0.658    0.753     0.0009
+gauss         23.40    0.854    0.830     0.0009
+median        24.63    0.872    0.839     0.0026
+wiener        20.63    0.714    0.738     0.0026
+butter        21.97    0.792    0.778     0.0142
+notch         18.32    0.682    0.586     0.0351
 
-Da ghi: D:\project_school\3. Môn Chuyên ngành\XLTHS\test\FlyDuo_XLHTS-main\results\M1\raw_results.csv
-        D:\project_school\3. Môn Chuyên ngành\XLTHS\test\FlyDuo_XLHTS-main\results\M1\baseline_table.csv
-        D:\project_school\3. Môn Chuyên ngành\XLTHS\test\FlyDuo_XLHTS-main\results\M1\run_log.txt
+Da ghi: D:\Tài liệu kỳ 1 năm 3\Xử lý tín hiệu số\Đồ án\FlyDuo_XLHTS-main\results\M1\raw_results.csv
+        D:\Tài liệu kỳ 1 năm 3\Xử lý tín hiệu số\Đồ án\FlyDuo_XLHTS-main\results\M1\baseline_table.csv
+        D:\Tài liệu kỳ 1 năm 3\Xử lý tín hiệu số\Đồ án\FlyDuo_XLHTS-main\results\M1\run_log.txt

@@ -1,0 +1,47 @@
+=== run_all | stage M2 | tap tuning | 14-Dec-2026 23:22:35 ===
+
+Mo-dun           Trang thai
+prepImage        ok
+roiMask          ok
+addNoise         ok
+estOrient        ok
+estFreq          ok
+postprocess      ok
+matchMinutiae    ok
+evalQuality      ok
+runNFIQ2         ok
+filterMean       ok
+filterGauss      ok
+filterMedian     ok
+filterWiener     ok
+filterFIRW       ok
+filterGabor      ok
+filterSTFT       ok
+
+So anh: 10 | loai nhieu: awgn,saltpepper,speckle,blur,background,periodic | bo loc: mean5,gauss,median,wiener,firw,gabor,stft
+[1/10] 101_5.tif
+[2/10] 102_6.tif
+[3/10] 103_5.tif
+[4/10] 104_2.tif
+[5/10] 105_2.tif
+[6/10] 106_3.tif
+[7/10] 107_3.tif
+[8/10] 108_8.tif
+[9/10] 109_7.tif
+[10/10] 110_3.tif
+
+Xong 1440 luot danh gia, 0 luot loc bi loi.
+
+Bo loc         PSNR     SSIM       F1    time(s)
+noisy         19.13    0.676    0.580     0.0000
+mean5         18.79    0.582    0.626     0.0011
+gauss         21.40    0.752    0.709     0.0010
+median        22.12    0.767    0.713     0.0022
+wiener        19.58    0.638    0.625     0.0018
+firw          16.64    0.606    0.342     0.0216
+gabor         18.06    0.781    0.634     0.0472
+stft          15.43    0.609    0.283     0.0735
+
+Da ghi: D:\Tài liệu kỳ 1 năm 3\Xử lý tín hiệu số\FlyDuo_XLHTS-main\results\M2\raw_results.csv
+        D:\Tài liệu kỳ 1 năm 3\Xử lý tín hiệu số\FlyDuo_XLHTS-main\results\M2\baseline_table.csv
+        D:\Tài liệu kỳ 1 năm 3\Xử lý tín hiệu số\FlyDuo_XLHTS-main\results\M2\run_log.txt
