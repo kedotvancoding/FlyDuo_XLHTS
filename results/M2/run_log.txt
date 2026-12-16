@@ -1,4 +1,4 @@
-=== run_all | stage M2 | tap tuning | 14-Dec-2026 23:22:35 ===
+=== run_all | stage M2 | tap tuning | 15-Dec-2026 21:50:25 ===
 
 Mo-dun           Trang thai
 prepImage        ok
@@ -34,14 +34,14 @@ Xong 1440 luot danh gia, 0 luot loc bi loi.
 
 Bo loc         PSNR     SSIM       F1    time(s)
 noisy         19.13    0.676    0.580     0.0000
-mean5         18.79    0.582    0.626     0.0011
+mean5         18.79    0.582    0.626     0.0013
 gauss         21.40    0.752    0.709     0.0010
-median        22.12    0.767    0.713     0.0022
-wiener        19.58    0.638    0.625     0.0018
-firw          16.64    0.606    0.342     0.0216
-gabor         18.06    0.781    0.634     0.0472
-stft          15.43    0.609    0.283     0.0735
+median        22.12    0.767    0.713     0.0023
+wiener        19.58    0.638    0.625     0.0035
+firw          16.64    0.606    0.342     0.0212
+gabor         17.46    0.737    0.500     0.0567
+stft          15.43    0.609    0.283     0.0736
 
-Da ghi: D:\Tài liệu kỳ 1 năm 3\Xử lý tín hiệu số\FlyDuo_XLHTS-main\results\M2\raw_results.csv
-        D:\Tài liệu kỳ 1 năm 3\Xử lý tín hiệu số\FlyDuo_XLHTS-main\results\M2\baseline_table.csv
-        D:\Tài liệu kỳ 1 năm 3\Xử lý tín hiệu số\FlyDuo_XLHTS-main\results\M2\run_log.txt
+Da ghi: C:\Users\Admin\Downloads\-2\results\M2\raw_results.csv
+        C:\Users\Admin\Downloads\-2\results\M2\baseline_table.csv
+        C:\Users\Admin\Downloads\-2\results\M2\run_log.txt

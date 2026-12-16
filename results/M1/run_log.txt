@@ -1,4 +1,4 @@
-=== run_all | stage M1 | tap tuning | 15-Dec-2026 21:20:11 ===
+=== run_all | stage M1 | tap tuning | 16-Dec-2026 22:30:54 ===
 
 Mo-dun           Trang thai
 prepImage        ok
@@ -20,6 +20,9 @@ filterNotch      ok
 
 So anh: 10 | loai nhieu: awgn,saltpepper,speckle | bo loc: mean3,mean5,gauss,median,wiener,butter,notch
 [1/10] 101_5.tif
+<a href="matlab: opentoline('E:\App\Matlab\toolbox\shared\coder\coder\lib\+coder\target.m',25,1)">25  </a>if nargin == 0
+opentoline('E:\App\Matlab\toolbox\shared\coder\coder\lib\+coder\target.m',25,1)
+if system_dependent('IsDebugMode')==1, dbcont; end
 [2/10] 102_6.tif
 [3/10] 103_5.tif
 [4/10] 104_2.tif
@@ -34,13 +37,13 @@ Xong 720 luot danh gia, 0 luot loc bi loi.
 
 Bo loc         PSNR     SSIM       F1    time(s)
 noisy         18.39    0.686    0.592     0.0000
-mean3         23.89    0.865    0.827     0.0013
-mean5         19.81    0.658    0.753     0.0009
-gauss         23.40    0.854    0.830     0.0009
-median        24.63    0.872    0.839     0.0026
-wiener        20.63    0.714    0.738     0.0026
-butter        21.97    0.792    0.778     0.0142
-notch         18.32    0.682    0.586     0.0351
+mean3         23.89    0.865    0.827     0.0017
+mean5         19.81    0.658    0.753     0.0013
+gauss         23.40    0.854    0.830     0.0014
+median        24.63    0.872    0.839     0.0036
+wiener        20.63    0.714    0.738     0.0034
+butter        21.97    0.792    0.778     0.0220
+notch         18.32    0.682    0.586     0.0534
 
 Da ghi: D:\Tài liệu kỳ 1 năm 3\Xử lý tín hiệu số\Đồ án\FlyDuo_XLHTS-main\results\M1\raw_results.csv
         D:\Tài liệu kỳ 1 năm 3\Xử lý tín hiệu số\Đồ án\FlyDuo_XLHTS-main\results\M1\baseline_table.csv
