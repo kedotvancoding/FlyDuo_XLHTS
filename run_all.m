@@ -79,6 +79,11 @@ end
 %% 3. Doc danh sach anh
 files = readFileList(cfg.data.lists.(S.imageSet));
 nImg = min(numel(files), S.maxImages);
+for k = 1:nImg
+    if exist(fullfile(cfg.paths.raw, files{k}), 'file') ~= 2
+        error('run_all:img', 'Thieu anh trong data/raw: %s', files{k});
+    end
+end
 if nImg == 0, error('run_all:list', 'Danh sach anh rong: %s', cfg.data.lists.(S.imageSet)); end
 fprintf('\nSo anh: %d | loai nhieu: %s | bo loc: %s\n', nImg, strjoin(S.noise, ','), strjoin(S.filters, ','));
 
@@ -141,6 +146,9 @@ for i = 1:nImg
                     try
                         tic;
                         Ie = double(filt(f).h(In, mask, theta, freq, filt(f).params));
+                        if any(strcmp(fname, {'firw', 'gabor', 'stft'}))
+                            Ie = matchStats(Ie, mask, cfg.prep.TargetMean, cfg.prep.TargetStd);
+                        end
                         tSec = toc;
                         if ~isequal(size(Ie), size(In)) || any(~isfinite(Ie(:)))
                             error('run_all:output', 'Dau ra sai kich thuoc hoac co NaN/Inf.');
@@ -309,11 +317,17 @@ end
 end
 
 function [theta, freq] = getMaps(fn, I, mask, cfg)
-% Uoc luong huong + tan so, dua ve dung khoang (theta in [0,pi), freq trong cfg.freq.range).
 [theta, ~] = fn.estOrient(I, mask, cfg.orient);
 theta = mod(double(theta), pi);
 theta(~isfinite(theta) | theta >= pi) = 0;
-freq = double(fn.estFreq(I, mask, theta, cfg.freq));
+
+try
+    freq = double(fn.estFreq(I, mask, theta, cfg.freq));
+catch err
+    fprintf('  ! estFreq loi: %s -> dung tan so mac dinh\n', err.message);
+    freq = cfg.freq.default * ones(size(I));
+end
+
 freq(~isfinite(freq)) = cfg.freq.default;
 freq = min(max(freq, cfg.freq.range(1)), cfg.freq.range(2));
 end
