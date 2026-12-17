@@ -1,0 +1,213 @@
+% EVAL_ORIENT_FREQ Measure orientation & frequency errors across noise types/levels (Week 3 - M3)
+% Compatible with latest config() and A2/A3/A8 pipeline in FlyDuo_XLHTS-main.
+% Outputs:
+%   - results/M3/orient_freq_error.csv
+%   - results/M3/fig_orient_freq_maps.png
+%   - results/M3/fig_orient_error_curves.png
+% Owner: A4 (Thanh Cuong)
+
+clear; clc; close all;
+
+thisDir = fileparts(mfilename('fullpath'));
+rootDir = fileparts(thisDir);
+addpath(genpath(fullfile(rootDir, 'src')));
+addpath(fullfile(rootDir, 'config'));
+addpath(fullfile(rootDir, 'experiments'));
+
+cfg = config();
+outDir = fullfile(cfg.paths.results, 'M3');
+if ~exist(outDir, 'dir'), mkdir(outDir); end
+
+% 1. Load tuning images from data/lists/tuning.csv and data/raw/
+tuningFiles = readListSafe(cfg.data.lists.tuning, cfg.paths.raw);
+nImgs = min(numel(tuningFiles), cfg.stage.M2.maxImages);
+if nImgs == 0
+    error('eval_orient_freq:noImages', 'No tuning images found in %s', cfg.paths.raw);
+end
+
+imgs = struct('name', {}, 'I', {}, 'mask', {});
+for i = 1:nImgs
+    fn = tuningFiles{i};
+    pImg = fullfile(cfg.paths.raw, fn);
+    [Ic, mk] = prepSafe(pImg, cfg);
+    imgs(i).name = fn;
+    imgs(i).I    = Ic;
+    imgs(i).mask = logical(mk);
+end
+
+% 2. Evaluate orientation & frequency errors across all 7 noise types x 3 levels
+noiseTypes = cfg.noise.typesAll;
+nTypes  = numel(noiseTypes);
+nLevels = cfg.noise.nLevels;
+
+errThetaMat = zeros(nImgs, nTypes, nLevels);
+errFreqMat  = zeros(nImgs, nTypes, nLevels);
+sampleVis   = struct();
+
+for i = 1:nImgs
+    clean = imgs(i).I;
+    mask  = imgs(i).mask;
+
+    % Oracle estimates from clean image
+    [thetaOr, cohOr] = estOrient(clean, mask, cfg.orient);
+    thetaOr = mod(double(thetaOr), pi);
+    freqOr  = estFreq(clean, mask, thetaOr, cfg.freq);
+    freqOr  = min(max(double(freqOr), cfg.freq.range(1)), cfg.freq.range(2));
+
+    for t = 1:nTypes
+        tp   = noiseTypes{t};
+        lvs  = cfg.noise.(tp).levels;
+        for lv = 1:nLevels
+            sd = cfg.seedFor(i, t, lv);
+            opts = struct();
+            if strcmp(tp, 'blur')
+                opts.contrast = cfg.noise.blur.contrast(lv);
+            elseif strcmp(tp, 'periodic')
+                opts.fIn   = cfg.noise.periodic.fIn;
+                opts.fOut  = cfg.noise.periodic.fOut;
+                opts.angle = cfg.noise.periodic.angle;
+            end
+
+            noisy = min(max(double(addNoise(clean, tp, lvs(lv), sd, opts)), 0), 1);
+
+            [thetaEst, cohEst] = estOrient(noisy, mask, cfg.orient);
+            thetaEst = mod(double(thetaEst), pi);
+            freqEst  = estFreq(noisy, mask, thetaEst, cfg.freq);
+            freqEst  = min(max(double(freqEst), cfg.freq.range(1)), cfg.freq.range(2));
+
+            % Angular difference in [0, pi/2] (CONVENTIONS sec 2)
+            dTheta = abs(mod(thetaEst(mask) - thetaOr(mask) + pi/2, pi) - pi/2);
+            errThetaMat(i, t, lv) = rad2deg(mean(dTheta));
+            errFreqMat(i, t, lv)  = mean(abs(freqEst(mask) - freqOr(mask)));
+
+            if i == 1 && strcmp(tp, 'awgn') && lv == 2
+                sampleVis.clean      = clean;
+                sampleVis.noisy      = noisy;
+                sampleVis.mask       = mask;
+                sampleVis.thetaOr    = thetaOr;
+                sampleVis.cohOr      = cohOr;
+                sampleVis.freqOr     = freqOr;
+                sampleVis.thetaNoisy = thetaEst;
+                sampleVis.cohNoisy   = cohEst;
+                sampleVis.freqNoisy  = freqEst;
+            end
+        end
+    end
+end
+
+% 3. Export CSV summary table
+csvFile = fullfile(outDir, 'orient_freq_error.csv');
+fid = fopen(csvFile, 'w');
+fprintf(fid, 'noise_type,level,n_images,mean_theta_err_deg,std_theta_err_deg,mean_freq_err_cypx,std_freq_err_cypx\n');
+
+meanTheta = squeeze(mean(errThetaMat, 1));
+stdTheta  = squeeze(std(errThetaMat, 0, 1));
+meanFreq  = squeeze(mean(errFreqMat, 1));
+stdFreq   = squeeze(std(errFreqMat, 0, 1));
+
+fprintf('\n=== ORIENTATION & FREQUENCY ESTIMATION ERROR (n = %d tuning images) ===\n', nImgs);
+fprintf('%-12s %-5s | %-18s | %-20s\n', 'Noise', 'Lv', 'Theta MAE (deg)', 'Freq MAE (cy/px)');
+fprintf('------------------------------------------------------------------\n');
+for t = 1:nTypes
+    for lv = 1:nLevels
+        fprintf(fid, '%s,%d,%d,%.4f,%.4f,%.6f,%.6f\n', ...
+            noiseTypes{t}, lv, nImgs, meanTheta(t,lv), stdTheta(t,lv), meanFreq(t,lv), stdFreq(t,lv));
+        fprintf('%-12s %-5d | %6.2f +- %5.2f    | %.5f +- %.5f\n', ...
+            noiseTypes{t}, lv, meanTheta(t,lv), stdTheta(t,lv), meanFreq(t,lv), stdFreq(t,lv));
+    end
+end
+fclose(fid);
+fprintf('\nSaved CSV table: %s\n', csvFile);
+
+% 4. Figure 1: Visual maps (Clean vs AWGN lv2)
+if isfield(sampleVis, 'clean')
+    f1 = figure('Name', 'Orientation, Coherence & Frequency Maps', 'Position', [80 80 1100 620]);
+    step = 16;
+    [H, W] = size(sampleVis.clean);
+    [cGrid, rGrid] = meshgrid(16:step:W-16, 16:step:H-16);
+    subMask = sampleVis.mask(16:step:H-16, 16:step:W-16);
+
+    subplot(2, 3, 1);
+    imshow(sampleVis.clean); hold on;
+    ridgeOr = sampleVis.thetaOr(16:step:H-16, 16:step:W-16) + pi/2;
+    u1 = cos(ridgeOr) * 6 .* subMask; v1 = sin(ridgeOr) * 6 .* subMask;
+    quiver(cGrid - u1, rGrid - v1, 2*u1, 2*v1, 0, 'r', 'LineWidth', 1.2);
+    title('Clean Image & Ridge Orientation');
+
+    subplot(2, 3, 2);
+    imagesc(sampleVis.cohOr, [0 1]); axis image off; colorbar;
+    title('Coherence Map (Clean)');
+
+    subplot(2, 3, 3);
+    imagesc(sampleVis.freqOr, cfg.freq.range); axis image off; colorbar;
+    title('Local Frequency Map (Clean, cy/px)');
+
+    subplot(2, 3, 4);
+    imshow(sampleVis.noisy); hold on;
+    ridgeNz = sampleVis.thetaNoisy(16:step:H-16, 16:step:W-16) + pi/2;
+    u2 = cos(ridgeNz) * 6 .* subMask; v2 = sin(ridgeNz) * 6 .* subMask;
+    quiver(cGrid - u2, rGrid - v2, 2*u2, 2*v2, 0, 'y', 'LineWidth', 1.2);
+    title('Noisy (AWGN lv2) & Est. Orientation');
+
+    subplot(2, 3, 5);
+    imagesc(sampleVis.cohNoisy, [0 1]); axis image off; colorbar;
+    title('Coherence Map (Noisy)');
+
+    subplot(2, 3, 6);
+    imagesc(sampleVis.freqNoisy, cfg.freq.range); axis image off; colorbar;
+    title('Local Frequency Map (Noisy, cy/px)');
+
+    saveas(f1, fullfile(outDir, 'fig_orient_freq_maps.png'));
+end
+
+% 5. Figure 2: Grouped bar chart of MAE across noise types & levels
+f2 = figure('Name', 'Estimation Error Across Noise Levels', 'Position', [120 120 1000 400]);
+
+subplot(1, 2, 1);
+bar(meanTheta);
+set(gca, 'XTickLabel', noiseTypes, 'XTickLabelRotation', 25);
+ylabel('Orientation MAE (degrees)');
+title('Orientation Error vs. Noise Type & Level');
+legend({'Level 1', 'Level 2', 'Level 3'}, 'Location', 'northwest');
+grid on;
+
+subplot(1, 2, 2);
+bar(meanFreq);
+set(gca, 'XTickLabel', noiseTypes, 'XTickLabelRotation', 25);
+ylabel('Frequency MAE (cycles/pixel)');
+title('Frequency Error vs. Noise Type & Level');
+legend({'Level 1', 'Level 2', 'Level 3'}, 'Location', 'northwest');
+grid on;
+
+saveas(f2, fullfile(outDir, 'fig_orient_error_curves.png'));
+
+%% ===================== HELPER FUNCTIONS =====================
+function validFiles = readListSafe(csvPath, rawDir)
+    txt = strrep(fileread(csvPath), char(13), '');
+    lines = strsplit(txt, char(10));
+    start = 0;
+    for k = 1:numel(lines)
+        parts = strsplit(lines{k}, ',');
+        if any(strcmpi(strtrim(parts{1}), {'filename', 'file', 'name'}))
+            start = k; break;
+        end
+    end
+    validFiles = {};
+    for k = start+1:numel(lines)
+        parts = strsplit(lines{k}, ',');
+        fn = strtrim(strrep(parts{1}, '"', ''));
+        if ~isempty(fn) && isfile(fullfile(rawDir, fn))
+            validFiles{end+1} = fn; %#ok<AGROW>
+        end
+    end
+end
+
+function [Ic, mk] = prepSafe(pImg, cfg)
+    img = imread(pImg);
+    if size(img, 3) == 3, img = rgb2gray(img); end
+    Ic = prepImage(img, 'Block', cfg.prep.Block, 'Method', cfg.prep.Method, ...
+                   'ThrRatio', cfg.prep.ThrRatio, 'TargetMean', cfg.prep.TargetMean, ...
+                   'TargetStd', cfg.prep.TargetStd);
+    mk = roiMask(Ic, 'Block', cfg.mask.Block, 'Method', cfg.mask.Method, ...
+                 'ThrRatio', cfg.mask.ThrRatio);
+end
