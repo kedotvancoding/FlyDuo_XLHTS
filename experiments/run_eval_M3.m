@@ -10,7 +10,6 @@ addpath(fullfile(rootDir, 'experiments'));
 rehash;
 
 cfg = config();
-cfg.filters.gabor.sigmaMul = 0.7;      % Tham so Gabor da chot cung A6
 cfg.filters.gabor.bank     = gaborBank(cfg.filters.gabor);
 
 % Bat NFIQ2 neu may da cai
@@ -42,7 +41,7 @@ baRows = {};
 for i = 1:numel(realSample)
     fn = realSample{i};
     pImg = fullfile(cfg.paths.raw, fn);
-    [Ic, mk] = prepSafe(pImg);
+    [Ic, mk] = prepSafe(pImg, cfg);
     [th, ~] = estOrient(Ic, mk, cfg.orient);
     th = mod(double(th), pi);
     fr = estFreq(Ic, mk, th, cfg.freq);
@@ -53,7 +52,11 @@ for i = 1:numel(realSample)
     for f = 1:numel(filtNames)
         fname = filtNames{f};
         fh = getFilterHandle(fname);
-        Ie = min(max(double(fh(Ic, mk, th, fr, cfg.filters.(fname))), 0), 1);
+        Ie = double(fh(Ic, mk, th, fr, cfg.filters.(fname)));
+        if any(strcmp(fname, {'firw', 'gabor', 'stft'}))
+            Ie = matchStats(Ie, mk, cfg.prep.TargetMean, cfg.prep.TargetStd);
+        end
+        Ie = min(max(Ie, 0), 1);
         sEnh = runNFIQ2(Ie, cfg.eval.nfiq2);
         baRows(end+1, :) = {fn, fname, sEnh, sEnh - sRaw}; %#ok<AGROW>
     end
@@ -81,7 +84,7 @@ else
     idx = 0;
     for i = 1:nEvalImg
         fn = tuningFiles{i};
-        [I, mask] = prepSafe(fullfile(cfg.paths.raw, fn));
+        [I, mask] = prepSafe(fullfile(cfg.paths.raw, fn), cfg);
         [minuRef, ~] = postprocess(I, mask, cfg.post);
         for t = 1:numel(noises)
             tp = noises{t};
@@ -108,7 +111,11 @@ else
                         fname = filtNames{f};
                         fh = getFilterHandle(fname);
                         t0 = tic;
-                        Ie = min(max(double(fh(In, mask, th, fr, cfg.filters.(fname))), 0), 1);
+                        Ie = double(fh(In, mask, th, fr, cfg.filters.(fname)));
+                        if any(strcmp(fname, {'firw', 'gabor', 'stft'}))
+                            Ie = matchStats(Ie, mask, cfg.prep.TargetMean, cfg.prep.TargetStd);
+                        end
+                        Ie = min(max(Ie, 0), 1);
                         dt = toc(t0);
                     end
                     q = evalQuality(Ie, I, mask);
@@ -159,23 +166,14 @@ function validFiles = readListSafe(csvPath, rawDir)
     end
 end
 
-function [Ic, mk] = prepSafe(pImg)
-    I = imread(pImg);
-    if size(I, 3) == 3, I = rgb2gray(I); end
-    I = im2double(I);
-    [h, w] = size(I);
-    sMap = blockproc(I, [16 16], @(b) std(b.data(:), 1));
-    thr = graythresh(mat2gray(sMap)) * (max(sMap(:)) - min(sMap(:))) + min(sMap(:));
-    mb = imfill(imopen(imclose(sMap > thr, ones(3)), ones(3)), 'holes');
-    cc = bwconncomp(mb, 8);
-    if cc.NumObjects > 1
-        [~, kMax] = max(cellfun(@numel, cc.PixelIdxList));
-        mb = false(size(mb)); mb(cc.PixelIdxList{kMax}) = true;
-    end
-    mk = logical(imresize(mb, [h w], 'nearest'));
-    if ~any(mk(:)), mk = true(h, w); end
-    mu = mean(I(mk)); sd = max(std(I(mk), 1), 1e-6);
-    Ic = min(max((I - mu) / sd * 0.2 + 0.5, 0), 1);
+function [Ic, mk] = prepSafe(pImg, cfg)
+    img = imread(pImg);
+    if size(img, 3) == 3, img = rgb2gray(img); end
+    Ic = prepImage(img, 'Block', cfg.prep.Block, 'Method', cfg.prep.Method, ...
+                   'ThrRatio', cfg.prep.ThrRatio, 'TargetMean', cfg.prep.TargetMean, ...
+                   'TargetStd', cfg.prep.TargetStd);
+    mk = roiMask(Ic, 'Block', cfg.mask.Block, 'Method', cfg.mask.Method, ...
+                 'ThrRatio', cfg.mask.ThrRatio);
 end
 
 function fh = getFilterHandle(name)
