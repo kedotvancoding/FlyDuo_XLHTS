@@ -18,6 +18,8 @@ function I_enh = filterNotch(I, ~, ~, ~, params)
         I_enh = I;
         return;
     end
+    m0 = mean(I(:));    % A1 sua: tru trung binh sau nhanh rong, truoc khi dem 0
+    I = I - m0;
     [H, W] = size(I);
  
     % Zero-padding để tránh wrap-around
@@ -47,5 +49,5 @@ function I_enh = filterNotch(I, ~, ~, ~, params)
  
     % FFT -> nhân -> IFFT, rồi cắt về kích thước gốc
     G = real(ifft2(ifftshift(fftshift(fft2(Ip)) .* Hf)));
-    I_enh = G(info.rows, info.cols);
+    I_enh = G(info.rows, info.cols) + m0;       % A1 sửa
 end
