@@ -113,11 +113,18 @@ function freq = estFreq(I, mask, theta, params)
         end
     end
 
-    if any(validBlock(:))
-        [bcGrid, brGrid] = meshgrid(1:numBlocksC, 1:numBlocksR);
-        F_interp = scatteredInterpolant(bcGrid(validBlock), brGrid(validBlock), ...
-                                        freqBlock(validBlock), 'natural', 'nearest');
-        freqBlockFilled = F_interp(bcGrid, brGrid);
+    nValid = nnz(validBlock);
+    if nValid >= 3
+        try
+            [bcGrid, brGrid] = meshgrid(1:numBlocksC, 1:numBlocksR);
+            F_interp = scatteredInterpolant(bcGrid(validBlock), brGrid(validBlock), ...
+                freqBlock(validBlock), 'natural', 'nearest');
+            freqBlockFilled = F_interp(bcGrid, brGrid);
+        catch
+            freqBlockFilled = median(freqBlock(validBlock)) * ones(numBlocksR, numBlocksC);
+        end
+    elseif nValid >= 1
+        freqBlockFilled = median(freqBlock(validBlock)) * ones(numBlocksR, numBlocksC);
     else
         freqBlockFilled = ones(numBlocksR, numBlocksC) * defaultFreq;
     end
