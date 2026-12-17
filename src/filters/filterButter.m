@@ -12,6 +12,8 @@ function I_enh = filterButter(I, ~, ~, ~, params)
     usePad = ~isfield(params, 'usePad') || params.usePad;
  
     I = double(I);
+    m0 = mean(I(:));      % A1 sửa
+    I = I - m0;          % A1 sửa
     [H, W] = size(I);
  
     % Zero-padding để tránh wrap-around
@@ -34,6 +36,6 @@ function I_enh = filterButter(I, ~, ~, ~, params)
     G  = real(ifft2(ifftshift(fftshift(fft2(Ip)) .* Hf)));
  
     % Cắt về kích thước gốc
-    I_enh = G(info.rows, info.cols);
+    I_enh = G(info.rows, info.cols) + m0; % A1 sửa
 end
 
