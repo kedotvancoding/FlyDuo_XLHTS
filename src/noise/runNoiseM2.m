@@ -78,7 +78,9 @@ function [I, usedPrep] = loadClean(src, cfg)
             args{2*k-1} = f{k};
             args{2*k}   = cfg.prep.(f{k});
         end
-        I = prepImage(src, args{:});
+        img = imread(src);
+        if size(img, 3) == 3, img = rgb2gray(img); end
+        I = prepImage(img, args{:});
         usedPrep = ~isempty(I);
     catch
         I = [];
