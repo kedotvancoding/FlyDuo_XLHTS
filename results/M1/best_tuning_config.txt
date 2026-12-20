@@ -1,5 +1,5 @@
 TUNING ONLY; A1 must approve BEFORE freezing.
 cfg.filters.firw.window = 'rect';
 cfg.filters.firw.N = 21;
-Observed mean F1 (tuning): 0.712454
+Observed mean F1 (tuning): 0.765597
 Other frozen params: bpRel=1.6, lpCut=0.2, dcGain=0.5, blend=1, roiErode=0, nTheta=16
