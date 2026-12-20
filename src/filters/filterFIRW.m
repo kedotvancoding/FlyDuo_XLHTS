@@ -5,6 +5,8 @@ function I_enh = filterFIRW(I, mask, theta, freq, params)
 % gradient angle [0,pi); freq double HxW cycles/pixel; params scalar struct.
 % Required: window, N (odd taps), nTheta, bpRel, lpCut.
 % Optional: blend in [0,1] (1 = full FIR; smaller = preserve ridge detail),
+%           dcGain in [0,1] (0 = strict zero-DC BP; 0.5 = shelf-BP preserving
+%           local ridge mean while attenuating background drift; 1 = aniso LP),
 %           freqCenters increasing vector in (0,0.5),
 %           minResponse positive safety floor, roiErode nonnegative pixels.
 % Output: finite double HxW [0,1]; outside mask identical to input.
@@ -30,6 +32,9 @@ function I_enh = filterFIRW(I, mask, theta, freq, params)
     blend=1;  % Backward-compatible behavior; A1 should explicitly set cfg.filters.firw.blend.
     if isfield(params,'blend'), blend=params.blend; end
     assert(isnumeric(blend) && isscalar(blend) && isfinite(blend) && blend>=0 && blend<=1,'A5:FIRW: blend in [0,1]');
+    dcGain=0.5;
+    if isfield(params,'dcGain') && ~isempty(params.dcGain), dcGain=params.dcGain; end
+    assert(isnumeric(dcGain) && isscalar(dcGain) && isfinite(dcGain) && dcGain>=0 && dcGain<=1,'A5:FIRW: dcGain in [0,1]');
     minResp=1e-3; % Numerical guard, not an enhancement hyperparameter.
     if isfield(params,'minResponse'), minResp=params.minResponse; end
     assert(isscalar(minResp) && isfinite(minResp) && minResp>0,'A5:FIRW: bad minResponse');
@@ -77,11 +82,16 @@ function I_enh = filterFIRW(I, mask, theta, freq, params)
             angle=(t-1)*pi/T;
             xp=X*cos(angle)+Y*sin(angle);
             yp=-X*sin(angle)+Y*cos(angle);
-            bp=2*f2*sinc(2*f2*xp)-2*f1*sinc(2*f1*xp);
+            bp=2*f2*sinc(2*f2*xp)-(1-dcGain)*2*f1*sinc(2*f1*xp);
             low=2*lp*sinc(2*lp*yp);
             w=a5win(xp,(N-1)/2,win).*a5win(yp,(N-1)/2,win);
             K=bp.*low.*w;
-            K=K-mean(K(:)); % DC must be zero for BP enhancement.
+            if dcGain==0
+                supp=w>0;
+                if any(supp(:))
+                    K(supp)=K(supp)-mean(K(supp)); % Zero-DC within rotated window support.
+                end
+            end
             carrier=cos(2*pi*f0*xp);
             response=sum(K(:).*carrier(:));
             % If an extremely short kernel cannot represent the requested
