@@ -80,7 +80,7 @@ cfg.baselines = {'mean5', 'gauss', 'median', 'wiener'};
 %% 7. Hau xu ly va danh gia (A8)
 cfg.post = struct('margin', 16, 'spurLen', 10);
 cfg.eval.match   = struct('dist', 14, 'angle', pi/9, 'useType', false);
-cfg.eval.useNFIQ2 = false;                  % bat khi da cai NFIQ2 (docs/nfiq2_setup.md)
+cfg.eval.useNFIQ2 = true;                  % bat khi da cai NFIQ2 (docs/nfiq2_setup.md)
 cfg.eval.nfiq2    = struct('exe', '');
 
 %% 8. Cac stage cua run_all (CONVENTIONS muc 5)
