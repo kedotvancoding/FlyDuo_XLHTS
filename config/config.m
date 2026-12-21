@@ -101,4 +101,10 @@ cfg.stage.FINAL.imageSet  = 'test';
 cfg.stage.FINAL.noise     = cfg.noise.typesGrid;
 cfg.stage.FINAL.filters   = [cfg.baselines, {'firw', 'gabor', 'stft'}];
 cfg.stage.FINAL.maxImages = 30;
+
+cfg.filters.stft.W = 32;
+cfg.filters.stft.stepFrac = 0.5;
+cfg.filters.stft.n = 3;
+cfg.filters.stft.bw = 0.10;
+cfg.filters.stft.angBW = pi/4;
 end
