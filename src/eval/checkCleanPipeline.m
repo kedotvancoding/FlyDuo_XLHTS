@@ -56,7 +56,7 @@ function report = checkCleanPipeline(cleanImages, cfg, params)
         clean = min(max(double(imgs(i).I), 0), 1);
         iname = imgs(i).name;
 
-        mask = logical(callTrim(fnMask, clean, cfg.mask));
+        mask = logical(callMaskSafe(fnMask, clean, cfg.mask));
         if ~isequal(size(mask), size(clean)) || ~any(mask(:))
             mask = true(size(clean));
         end
@@ -98,9 +98,12 @@ function report = checkCleanPipeline(cleanImages, cfg, params)
             else
                 fh = str2func(fFuncName);
                 tic;
-                Ienh = fh(clean, mask, theta, freq, cfg.filters.(fname));
+                Ienh = double(fh(clean, mask, theta, freq, cfg.filters.(fname)));
+                if any(strcmp(fname, {'firw', 'gabor', 'stft'})) && exist('matchStats', 'file') == 2
+                    Ienh = matchStats(Ienh, mask, cfg.prep.TargetMean, cfg.prep.TargetStd);
+                end
                 dt = toc;
-                Ienh = min(max(double(Ienh), 0), 1);
+                Ienh = min(max(Ienh, 0), 1);
                 label = fname;
             end
 
@@ -212,7 +215,7 @@ function imgs = resolveCleanImages(cleanImages, cfg, fnPrep)
             p = findImgFile(cfg.paths.raw, files{k});
             if ~isempty(p)
                 imgs(end+1).name = files{k}; %#ok<AGROW>
-                imgs(end).I = callTrim(fnPrep, p, cfg.prep);
+                imgs(end).I = callPrepSafe(fnPrep, p, cfg.prep);
             end
         end
         return;
@@ -225,7 +228,7 @@ function imgs = resolveCleanImages(cleanImages, cfg, fnPrep)
                 p = findImgFile(cfg.paths.raw, files{k});
                 if ~isempty(p)
                     imgs(end+1).name = files{k}; %#ok<AGROW>
-                    imgs(end).I = callTrim(fnPrep, p, cfg.prep);
+                    imgs(end).I = callPrepSafe(fnPrep, p, cfg.prep);
                 end
             end
         end
@@ -234,15 +237,45 @@ function imgs = resolveCleanImages(cleanImages, cfg, fnPrep)
             item = cleanImages{k};
             if isnumeric(item)
                 imgs(end+1).name = sprintf('clean_mat_%d', k); %#ok<AGROW>
-                imgs(end).I = callTrim(fnPrep, item, cfg.prep);
+                imgs(end).I = callPrepSafe(fnPrep, item, cfg.prep);
             else
                 p = findImgFile(cfg.paths.raw, char(item));
                 if ~isempty(p)
                     imgs(end+1).name = char(item); %#ok<AGROW>
-                    imgs(end).I = callTrim(fnPrep, p, cfg.prep);
+                    imgs(end).I = callPrepSafe(fnPrep, p, cfg.prep);
                 end
             end
         end
+    end
+end
+
+function out = callPrepSafe(fh, src, params)
+    if ischar(src) || isstring(src)
+        raw = imread(char(src));
+    else
+        raw = src;
+    end
+    if size(raw, 3) == 3
+        raw = rgb2gray(raw);
+    end
+    out = callWithStructOrNV(fh, raw, params);
+end
+
+function out = callMaskSafe(fh, I, params)
+    out = callWithStructOrNV(fh, I, params);
+end
+
+function out = callWithStructOrNV(fh, firstArg, params)
+    if nargin(fh) < 0
+        fields = fieldnames(params);
+        args = cell(1, 2 * numel(fields));
+        for k = 1:numel(fields)
+            args{2*k - 1} = fields{k};
+            args{2*k} = params.(fields{k});
+        end
+        out = fh(firstArg, args{:});
+    else
+        out = fh(firstArg, params);
     end
 end
 
