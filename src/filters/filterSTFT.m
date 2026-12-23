@@ -1,5 +1,5 @@
 function I_enh = filterSTFT(I, mask, theta, freq, params)
-% FILTERSTFT  Loc mien tan so theo khoi chong lan (STFT), BAN TAM do A1 dung de tich hop M2.
+% FILTERSTFT  Loc mien tan so theo khoi chong lan (STFT)
 %   I_enh = filterSTFT(I, mask, theta, freq, params)
 %
 %   I      : anh double [0,1]        mask : logical, cung kich thuoc
