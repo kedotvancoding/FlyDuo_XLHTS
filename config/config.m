@@ -72,7 +72,7 @@ cfg.filters.firw  = struct('window', 'hamming', 'N', 21, 'nTheta', 16, ...
 cfg.filters.gabor = struct('nTheta', 16, 'nFreq', 9, 'sigmaK', 5/12, ...
                            'freqRange', cfg.freq.range, ...
                            'sigmaMul', 0.3, 'interp', true, 'outputMode', 'match');
-cfg.filters.stft  = struct('W', 16, 'stepFrac', 0.5, 'n', 2, 'bw', 0.20, 'angBW', pi/2, 'keep', 0.3);   % A7
+cfg.filters.stft  = struct('W', 16, 'stepFrac', 0.5, 'n', 6, 'bw', 0.20, 'angBW', pi/2, 'keep', 0.3);   % A7
 
 % 4 baseline cho luoi chinh: DE XUAT, chot cung A5 o M1 (ghi ly do vao docs/baseline_choice.md)
 cfg.baselines = {'mean5', 'gauss', 'median', 'wiener'};
@@ -85,7 +85,7 @@ cfg.eval.nfiq2    = struct('exe', '');
 
 %% 8. Cac stage cua run_all (CONVENTIONS muc 5)
 % M1, M2: chi chay tren tuning. FINAL: tap test, chi chay khi frozen = true.
-cfg.frozen = false;     % A1 doi thanh true ngay khi gan tag 'freeze'
+cfg.frozen = true;     % A1 doi thanh true ngay khi gan tag 'freeze'
 
 cfg.stage.M1.imageSet  = 'tuning';
 cfg.stage.M1.noise     = cfg.noise.typesV1;
