@@ -72,7 +72,7 @@ cfg.filters.firw  = struct('window', 'hamming', 'N', 21, 'nTheta', 16, ...
 cfg.filters.gabor = struct('nTheta', 16, 'nFreq', 9, 'sigmaK', 5/12, ...
                            'freqRange', cfg.freq.range, ...
                            'sigmaMul', 0.3, 'interp', true, 'outputMode', 'match');
-cfg.filters.stft  = struct('W', 32, 'stepFrac', 0.5, 'n', 3, 'bw', 0.10, 'angBW', pi/4);   % A7: filterSTFT doc cac field nay
+cfg.filters.stft  = struct('W', 16, 'stepFrac', 0.5, 'n', 2, 'bw', 0.20, 'angBW', pi/2, 'keep', 0.3);   % A7
 
 % 4 baseline cho luoi chinh: DE XUAT, chot cung A5 o M1 (ghi ly do vao docs/baseline_choice.md)
 cfg.baselines = {'mean5', 'gauss', 'median', 'wiener'};
@@ -102,9 +102,4 @@ cfg.stage.FINAL.noise     = cfg.noise.typesGrid;
 cfg.stage.FINAL.filters   = [cfg.baselines, {'firw', 'gabor', 'stft'}];
 cfg.stage.FINAL.maxImages = 30;
 
-cfg.filters.stft.W = 32;
-cfg.filters.stft.stepFrac = 0.5;
-cfg.filters.stft.n = 3;
-cfg.filters.stft.bw = 0.10;
-cfg.filters.stft.angBW = pi/4;
 end
