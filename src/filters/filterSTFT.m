@@ -1,75 +1,99 @@
 function I_enh = filterSTFT(I, mask, theta, freq, params)
-% FILTERSTFT  Loc mien tan so theo khoi chong lan (STFT)
+% FILTERSTFT  Lọc STFT thích nghi theo hướng và tần số vân (khối chồng lấp, H = H_radial · H_angle).
 %   I_enh = filterSTFT(I, mask, theta, freq, params)
 %
-%   I      : anh double [0,1]        mask : logical, cung kich thuoc
-%   theta  : huong (rad, [0,pi)), vuong goc van   freq : chu ky/pixel
-%   params : cfg.filters.stft = struct('W','stepFrac','n','bw','angBW')
-%            W = canh khoi, stepFrac = buoc nhay / W, n = bac Butterworth,
-%            bw = do rong dai (chu ky/pixel), angBW = do rong goc (rad)
-%   I_enh  : double, cung kich thuoc I.
+%   Đầu vào:
+%     I       double, H×W, ảnh xám 1 kênh, thang [0,1]
+%     mask    logical, H×W, true = vùng có vân (ROI). Khối có tâm nằm ngoài ROI được giữ nguyên.
+%     theta   double, H×W, radian [0,π), hướng vân (hướng gradient, CONVENTIONS mục 2)
+%     freq    double, H×W, chu kỳ/pixel, tần số vân
+%     params  = cfg.filters.stft, gồm:
+%               .W         cạnh khối (pixel), nguyên >= 8 (vd 16, 32, 48)
+%               .stepFrac  bước nhảy = round(W*stepFrac), 0 < stepFrac <= 0.5 (vd 0.25, 0.5)
+%               .n         bậc Butterworth thông dải theo bán kính (2..6)
+%               .bw        độ rộng dải theo bán kính, chu kỳ/pixel
+%               .angBW     nửa độ rộng góc, radian, 0 < angBW <= pi/2
+%   Đầu ra:
+%     I_enh   double, H×W, cùng kích thước I (run_all tự cắt về [0,1])
 %
-%   Moi khoi: nhan cua so Hann -> FFT2 -> nhan H = H_radial * H_angle -> IFFT2
-%   -> cong chong lan, chia cho tong cua so.
-%   Nguoi phu trach chinh: A7 (Nhat Linh). A7 thay file nay bang ban chinh thuc.
+%   Mỗi khối W×W: nhân cửa sổ Hann -> FFT 2D (kích thước W, nên Δf = 1/W) -> nhân H -> IFFT.
+%   H = H_radial · H_angle:
+%     H_radial = 1/(1 + ((r²-f0²)/(r·bw))^(2n))        Butterworth thông dải quanh f0 = tần số vân của khối
+%     H_angle  = cos²(π/2 · d/angBW) nếu d < angBW      d = lệch góc giữa hướng tần số và theta của khối
+%   Trung bình cục bộ (thành phần DC) được giữ lại; các khối cộng chồng rồi chia cho tổng cửa sổ.
+%   Phụ thuộc: Image Processing Toolbox (padarray).
+%   Người phụ trách: A7 – Nhật Linh
 
-W    = params.W;
-step = max(1, round(W * params.stepFrac));
-n    = params.n;
-bw   = params.bw;
-angBW = params.angBW;
+    req = {'W', 'stepFrac', 'n', 'bw', 'angBW'};
+    assert(isstruct(params) && all(isfield(params, req)), ...
+        'filterSTFT: params (cfg.filters.stft) cần có trường W, stepFrac, n, bw, angBW');
+    blk = params.W;  stepFrac = params.stepFrac;  n = params.n;
+    bw = params.bw;  angBW = params.angBW;
+    assert(blk >= 8 && blk == round(blk), 'filterSTFT: W phải là số nguyên >= 8');
+    assert(stepFrac > 0 && stepFrac <= 0.5, 'filterSTFT: stepFrac phải trong (0, 0.5]');
+    assert(n >= 1 && n == round(n), 'filterSTFT: n phải là số nguyên dương');
+    assert(bw > 0, 'filterSTFT: bw phải > 0');
+    assert(angBW > 0 && angBW <= pi/2, 'filterSTFT: angBW phải trong (0, pi/2]');
 
-[M, N] = size(I);
-% dem 0 them W de khoi cuoi khong bi cat (tranh wrap-around)
-Ip = zeros(M + 2*W, N + 2*W);
-Ip(W+1:W+M, W+1:W+N) = I - 0.5;      % tru nen xam, bo thanh phan DC
-[P, Q] = size(Ip);
+    I = double(I);
+    [Hh, Ww] = size(I);
+    assert(isequal(size(mask), [Hh Ww]) && isequal(size(theta), [Hh Ww]) && isequal(size(freq), [Hh Ww]), ...
+        'filterSTFT: I, mask, theta, freq phải cùng kích thước');
+    mask = logical(mask);
 
-% cua so Hann 2D
-w1 = 0.5 * (1 - cos(2*pi*(0:W-1)'/(W-1)));
-win = w1 * w1';
+    % Đệm biên một khoảng W để mọi pixel gốc được phủ đủ trọng số cửa sổ
+    Ipad = padarray(I,     [blk blk], 'symmetric');
+    Mpad = padarray(mask,  [blk blk], 'replicate');
+    Tpad = padarray(theta, [blk blk], 'replicate');
+    Fpad = padarray(freq,  [blk blk], 'replicate');
+    [Pz, Qz] = size(Ipad);
 
-% luoi tan so cua khoi (chu ky/pixel)
-fr = ((0:W-1) - floor(W/2)) / W;
-[FX, FY] = meshgrid(fr, fr);
-R   = sqrt(FX.^2 + FY.^2);
-PHI = atan2(FY, FX);
+    % Cửa sổ Hann 2D (tuần hoàn) và lưới tần số của một khối (fx theo cột, fy theo hàng)
+    k  = (0:blk-1)';
+    w1 = 0.5 - 0.5*cos(2*pi*k/blk);
+    win = w1 * w1';
+    fax = ((0:blk-1) - floor(blk/2)) / blk;
+    [FX, FY] = meshgrid(fax, fax);
+    R   = max(sqrt(FX.^2 + FY.^2), eps);
+    PHI = atan2(FY, FX);
 
-out  = zeros(P, Q);
-wsum = zeros(P, Q);
+    % Vị trí góc trên-trái của các khối (khối cuối luôn chạm mép)
+    step = max(1, round(blk*stepFrac));
+    rs = 1:step:(Pz - blk + 1);   if rs(end) ~= Pz - blk + 1, rs(end+1) = Pz - blk + 1; end
+    cs = 1:step:(Qz - blk + 1);   if cs(end) ~= Qz - blk + 1, cs(end+1) = Qz - blk + 1; end
+    hc = floor(blk/2);
 
-for r = 1:step:(P - W + 1)
-    for c = 1:step:(Q - W + 1)
-        blk = Ip(r:r+W-1, c:c+W-1) .* win;
+    acc  = zeros(Pz, Qz);
+    wsum = zeros(Pz, Qz);
+    for r0 = rs
+        ri = r0:r0+blk-1;
+        for c0 = cs
+            ci = c0:c0+blk-1;
+            patch = Ipad(ri, ci);
+            filt  = patch .* win;                 % mặc định: không lọc (khối ngoài ROI)
 
-        % huong va tan so cua khoi: lay o tam khoi (toa do anh goc)
-        rc = min(max(r + floor(W/2) - W, 1), M);
-        cc = min(max(c + floor(W/2) - W, 1), N);
-        th = theta(rc, cc);
-        f0 = freq(rc, cc);
+            if Mpad(r0+hc, c0+hc)
+                mb = Mpad(ri, ci);
+                tb = Tpad(ri, ci);
+                fb = Fpad(ri, ci);
+                % hướng khối: trung bình trên (cos2θ, sin2θ); tần số khối: trung vị
+                th = mod(0.5*atan2(mean(sin(2*tb(mb))), mean(cos(2*tb(mb)))), pi);
+                f0 = median(fb(mb & isfinite(fb)));
+                if isfinite(f0) && f0 > 0
+                    Hr = 1 ./ (1 + ((R.^2 - f0^2) ./ (R * bw)).^(2*n));
+                    d  = abs(mod(PHI - th + pi/2, pi) - pi/2);
+                    Ha = cos(pi/2 * min(d/angBW, 1)).^2 .* (d < angBW);
+                    mu = sum(sum(win .* patch)) / sum(win(:));
+                    F  = fftshift(fft2((patch - mu) .* win));
+                    filt = real(ifft2(ifftshift(F .* (Hr .* Ha)))) + mu * win;
+                end
+            end
 
-        % H_radial: Butterworth thong dai quanh f0
-        Hr = 1 ./ (1 + ((R - f0) ./ (bw/2)).^(2*n));
-
-        % H_angle: gradient vuong goc van nen pho tap trung o goc th (va th + pi)
-        d  = abs(mod(PHI - th + pi/2, pi) - pi/2);
-        Ha = 1 ./ (1 + (d ./ (angBW/2)).^(2*n));
-
-        B = real(ifft2(ifftshift(fftshift(fft2(blk)) .* (Hr .* Ha))));
-
-        out(r:r+W-1, c:c+W-1)  = out(r:r+W-1, c:c+W-1) + B .* win;
-        wsum(r:r+W-1, c:c+W-1) = wsum(r:r+W-1, c:c+W-1) + win .* win;
+            acc(ri, ci)  = acc(ri, ci)  + filt;
+            wsum(ri, ci) = wsum(ri, ci) + win;
+        end
     end
-end
 
-G = out ./ max(wsum, 1e-3);
-G = G(W+1:W+M, W+1:W+N);
-
-% bo loc co the ha bien do: dua ve cung do lech chuan trong ROI roi cong lai nen xam
-if any(mask(:)) && std(G(mask)) > 0
-    G = G * (std(I(mask)) / std(G(mask)));
-end
-I_enh = 0.5 + G;
-I_enh(~mask) = I(~mask);     % ngoai ROI giu nguyen
-I_enh(~isfinite(I_enh)) = I(~isfinite(I_enh));
+    rr = blk+1:blk+Hh;  cc = blk+1:blk+Ww;
+    I_enh = acc(rr, cc) ./ max(wsum(rr, cc), eps);
 end
