@@ -31,6 +31,8 @@ function report = checkCleanPipeline(cleanImages, cfg, params)
         filterNames = params.filters;
     elseif isfield(cfg, 'stage') && isfield(cfg.stage, 'M2')
         filterNames = cfg.stage.M2.filters;
+    elseif isfield(cfg, 'run') && isfield(cfg.run, 'filters') && ~isempty(cfg.run.filters)
+        filterNames = cfg.run.filters;
     else
         filterNames = {'mean5', 'gauss', 'median', 'wiener', 'firw', 'gabor', 'stft'};
     end
@@ -40,8 +42,10 @@ function report = checkCleanPipeline(cleanImages, cfg, params)
     fnOrient = pickFunc('estOrient', @localEstOrient);
     fnFreq   = pickFunc('estFreq',   @localEstFreq);
 
-    if any(strcmp(filterNames, 'gabor')) && isFuncFile('gaborBank') && (~isfield(cfg.filters, 'gabor') || ~isfield(cfg.filters.gabor, 'bank'))
-        cfg.filters.gabor.bank = gaborBank(cfg.filters.gabor);
+    if any(strcmp(filterNames, 'gabor')) && isFuncFile('gaborBank')
+        if ~isfield(cfg, 'filters') || ~isstruct(cfg.filters), cfg.filters = struct(); end
+        if ~isfield(cfg.filters, 'gabor'), cfg.filters.gabor = struct(); end
+        if ~isfield(cfg.filters.gabor, 'bank'), cfg.filters.gabor.bank = gaborBank(cfg.filters.gabor); end
     end
 
     imgs = resolveCleanImages(cleanImages, cfg, fnPrep);
@@ -258,11 +262,39 @@ function out = callPrepSafe(fh, src, params)
     if size(raw, 3) == 3
         raw = rgb2gray(raw);
     end
-    out = callWithStructOrNV(fh, raw, params);
+    out = callWithStructOrNV(fh, raw, sanitizePrepParams(params));
 end
 
 function out = callMaskSafe(fh, I, params)
-    out = callWithStructOrNV(fh, I, params);
+    out = callWithStructOrNV(fh, I, sanitizeMaskParams(params));
+end
+
+function pOut = sanitizePrepParams(params)
+    pOut = struct();
+    if ~isstruct(params), return; end
+    if isfield(params, 'blockSize') && ~isfield(params, 'Block'), params.Block = params.blockSize; end
+    if isfield(params, 'meanTarget') && ~isfield(params, 'TargetMean'), params.TargetMean = params.meanTarget; end
+    if isfield(params, 'stdTarget') && ~isfield(params, 'TargetStd'), params.TargetStd = params.stdTarget; end
+    validKeys = {'Block', 'Method', 'ThrRatio', 'TargetMean', 'TargetStd'};
+    for k = 1:numel(validKeys)
+        key = validKeys{k};
+        if isfield(params, key) && ~isempty(params.(key))
+            pOut.(key) = params.(key);
+        end
+    end
+end
+
+function pOut = sanitizeMaskParams(params)
+    pOut = struct();
+    if ~isstruct(params), return; end
+    if isfield(params, 'blockSize') && ~isfield(params, 'Block'), params.Block = params.blockSize; end
+    validKeys = {'Block', 'Method', 'ThrRatio', 'Close', 'Open'};
+    for k = 1:numel(validKeys)
+        key = validKeys{k};
+        if isfield(params, key) && ~isempty(params.(key))
+            pOut.(key) = params.(key);
+        end
+    end
 end
 
 function out = callWithStructOrNV(fh, firstArg, params)
