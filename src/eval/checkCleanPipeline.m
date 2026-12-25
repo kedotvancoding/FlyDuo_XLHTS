@@ -40,7 +40,7 @@ function report = checkCleanPipeline(cleanImages, cfg, params)
     fnOrient = pickFunc('estOrient', @localEstOrient);
     fnFreq   = pickFunc('estFreq',   @localEstFreq);
 
-    if any(strcmp(filterNames, 'gabor')) && isFuncFile('gaborBank') && ~isfield(cfg.filters.gabor, 'bank')
+    if any(strcmp(filterNames, 'gabor')) && isFuncFile('gaborBank') && (~isfield(cfg.filters, 'gabor') || ~isfield(cfg.filters.gabor, 'bank'))
         cfg.filters.gabor.bank = gaborBank(cfg.filters.gabor);
     end
 
