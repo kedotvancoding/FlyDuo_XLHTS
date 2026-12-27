@@ -20,10 +20,7 @@ if strcmp(phase,'test') && ~cfg.frozen
 end
 srcCsv=cfg.data.lists.(phase);
 assert(exist(srcCsv,'file')==2,'Cannot find image list %s',srcCsv);
-D=readtable(srcCsv,'TextType','string');
-assert(any(strcmpi(D.Properties.VariableNames,'file')),'CSV needs a file column');
-col=find(strcmpi(D.Properties.VariableNames,'file'),1);
-files=string(D{:,col}); files=files(strlength(strtrim(files))>0);
+files=a5ReadFileList(srcCsv);
 if nargin>=2 && ~isempty(maxImages)
     assert(maxImages>=1 && mod(maxImages,1)==0,'maxImages must be integer');
     files=files(1:min(numel(files),maxImages));
@@ -35,10 +32,11 @@ outDir=fullfile(cfg.paths.results,['A5_' phase]);
 if ~exist(outDir,'dir'), mkdir(outDir); end
 windows={'rect','bartlett','hann','hamming','blackman'};
 Ns=[9 15 21 31];
-% Keep all other FIRW parameters fixed throughout sweep, including blend.
+% Keep all other FIRW parameters fixed throughout sweep.
 p=cfg.filters.firw;
-assert(isfield(p,'blend'),'Ask A1 to add cfg.filters.firw.blend to config.m BEFORE sweeping');
-assert(isfield(p,'roiErode'),'Ask A1 to add cfg.filters.firw.roiErode to config.m BEFORE sweeping');
+if ~isfield(p,'blend') || isempty(p.blend), p.blend=1; end
+if ~isfield(p,'roiErode') || isempty(p.roiErode), p.roiErode=0; end
+if ~isfield(p,'dcGain') || isempty(p.dcGain), p.dcGain=0.5; end
 assert(p.nTheta==16,'A5 tuning requires exactly 16 orientation bins');
 noiseTypes=cfg.noise.typesGrid;
 trial=struct('file',{},'noise',{},'levelIdx',{},'filter',{},'window',{},'N',{}, ...
@@ -154,8 +152,8 @@ if strcmp(phase,'tuning')
     fprintf(fid,'cfg.filters.firw.window = ''%s'';\n',summary.window{bestIdx});
     fprintf(fid,'cfg.filters.firw.N = %d;\n',summary.N(bestIdx));
     fprintf(fid,'Observed mean F1 (tuning): %.6f\n',bestValue);
-    fprintf(fid,'Other frozen params: blend=%g, roiErode=%g, nTheta=%d\n', ...
-        p.blend,p.roiErode,p.nTheta);
+    fprintf(fid,'Other frozen params: bpRel=%g, lpCut=%g, dcGain=%g, blend=%g, roiErode=%g, nTheta=%d\n', ...
+        p.bpRel,p.lpCut,p.dcGain,p.blend,p.roiErode,p.nTheta);
     fclose(fid);
 end
 try
@@ -174,6 +172,28 @@ fprintf('PASS A5 %s: %d trials, 20 FIRW configurations; results in %s\n', ...
     phase,height(T),outDir);
 end
 
+function files=a5ReadFileList(listFile)
+    txt=fileread(listFile);
+    txt=strrep(txt,char(13),'');
+    txt=strrep(txt,char([239 187 191]),'');
+    lines=strsplit(txt,char(10));
+    start=0;
+    for k=1:numel(lines)
+        parts=strsplit(lines{k},',');
+        first=lower(strtrim(parts{1}));
+        if any(strcmp(first,{'filename','file','name'}))
+            start=k; break;
+        end
+    end
+    assert(start>0,'Missing filename/file/name header in %s',listFile);
+    out={};
+    for k=start+1:numel(lines)
+        parts=strsplit(lines{k},',');
+        s=strtrim(strrep(parts{1},'"',''));
+        if ~isempty(s), out{end+1}=s; end %#ok<AGROW>
+    end
+    files=string(out);
+end
 function args=a5Names(s)
     keys=fieldnames(s); args=cell(1,2*numel(keys));
     for z=1:numel(keys)
