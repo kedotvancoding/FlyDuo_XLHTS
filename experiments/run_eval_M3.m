@@ -34,8 +34,8 @@ testFiles   = readListSafe(cfg.data.lists.test,   cfg.paths.raw);
 T_nfiq_tune = runNFIQ2Batch(tuningFiles, cfg.eval.nfiq2, fullfile(outM3, 'nfiq2_fvc2004_tuning.csv'));
 T_nfiq_test = runNFIQ2Batch(testFiles,   cfg.eval.nfiq2, fullfile(outM3, 'nfiq2_fvc2004_test.csv'));
 
-% Danh gia NFIQ2 truoc/sau loc tren 15 anh that FVC2004 (5 DB1 + 5 DB2 + 5 DB3)
-realSample = testFiles(1:min(15, numel(testFiles)));
+% Danh gia NFIQ2 truoc/sau loc tren 30 anh test FVC2004 (10 DB1 + 10 DB2 + 10 DB3)
+realSample = testFiles(1:min(30, numel(testFiles)));
 filtNames  = [cfg.baselines, {'firw', 'gabor', 'stft'}];
 baRows = {};
 for i = 1:numel(realSample)
@@ -67,77 +67,10 @@ writetable(T_ba, fullfile(outM3, 'nfiq2_fvc2004_before_after.csv'));
 %% 3. TONG HOP THONG KE, KIEM DINH WILCOXON & VE BIEU DO M3
 fprintf('\n================ [3/3] THONG KE, WILCOXON & BIEU DO M3 ================\n');
 rawFinal = fullfile(rootDir, 'results', 'FINAL', 'raw_results.csv');
-rawM2    = fullfile(rootDir, 'results', 'M2',    'raw_results.csv');
-
-if isfile(rawFinal)
-    rawSource = rawFinal;
-elseif isfile(rawM2)
-    rawSource = rawM2;
-else
-    % Chay danh gia tren 5 anh tuning x 6 loai nhieu x 3 muc nhieu x 7 bo loc
-    fprintf('Chua co results/M2/raw_results.csv -> chay luoi danh gia M3 (6 nhieu x 3 muc)...\n');
-    nEvalImg = min(5, numel(tuningFiles));
-    noises   = cfg.noise.typesGrid;
-    rec = struct('image', {}, 'noise', {}, 'levelIdx', {}, 'level', {}, 'filter', {}, ...
-                 'psnr', {}, 'ssim', {}, 'P', {}, 'R', {}, 'F1', {}, 'F1type', {}, ...
-                 'nfiq2', {}, 'time', {});
-    idx = 0;
-    for i = 1:nEvalImg
-        fn = tuningFiles{i};
-        [I, mask] = prepSafe(fullfile(cfg.paths.raw, fn), cfg);
-        [minuRef, ~] = postprocess(I, mask, cfg.post);
-        for t = 1:numel(noises)
-            tp = noises{t};
-            tIdx = find(strcmp(cfg.noise.typesAll, tp));
-            lvs  = cfg.noise.(tp).levels;
-            for lv = 1:cfg.noise.nLevels
-                sd = cfg.seedFor(i, tIdx, lv);
-                opts = struct();
-                if strcmp(tp, 'blur'), opts.contrast = cfg.noise.blur.contrast(lv); end
-                if strcmp(tp, 'periodic')
-                    opts.fIn = cfg.noise.periodic.fIn;
-                    opts.fOut = cfg.noise.periodic.fOut;
-                    opts.angle = cfg.noise.periodic.angle;
-                end
-                In = min(max(double(addNoise(I, tp, lvs(lv), sd, opts)), 0), 1);
-                [th, ~] = estOrient(In, mask, cfg.orient);
-                th = mod(double(th), pi);
-                fr = min(max(double(estFreq(In, mask, th, cfg.freq)), cfg.freq.range(1)), cfg.freq.range(2));
-
-                for f = 0:numel(filtNames)
-                    if f == 0
-                        fname = 'noisy'; Ie = In; dt = 0;
-                    else
-                        fname = filtNames{f};
-                        fh = getFilterHandle(fname);
-                        t0 = tic;
-                        Ie = double(fh(In, mask, th, fr, cfg.filters.(fname)));
-                        if any(strcmp(fname, {'firw', 'gabor', 'stft'}))
-                            Ie = matchStats(Ie, mask, cfg.prep.TargetMean, cfg.prep.TargetStd);
-                        end
-                        Ie = min(max(Ie, 0), 1);
-                        dt = toc(t0);
-                    end
-                    q = evalQuality(Ie, I, mask);
-                    [minu, ~] = postprocess(Ie, mask, cfg.post);
-                    [P, R, F1] = matchMinutiae(minu, minuRef, cfg.eval.match);
-                    m2 = cfg.eval.match; m2.useType = true;
-                    [~, ~, F1t] = matchMinutiae(minu, minuRef, m2);
-                    nf = NaN;
-                    if cfg.eval.useNFIQ2 && lv == 2
-                        nf = runNFIQ2(Ie, cfg.eval.nfiq2);
-                    end
-                    idx = idx + 1;
-                    rec(idx) = struct('image', fn, 'noise', tp, 'levelIdx', lv, 'level', lvs(lv), ...
-                        'filter', fname, 'psnr', q.psnr, 'ssim', q.ssim, 'P', P, 'R', R, ...
-                        'F1', F1, 'F1type', F1t, 'nfiq2', nf, 'time', dt);
-                end
-            end
-        end
-    end
-    rawSource = fullfile(outM3, 'raw_results_M3.csv');
-    writetable(struct2table(rec), rawSource);
+if ~isfile(rawFinal)
+    error('run_eval_M3:noFinal', 'Khong thay %s. Hay chay run_all(''FINAL'') truoc.', rawFinal);
 end
+rawSource = rawFinal;
 
 stats = evalStats(rawSource, struct('outDir', outM3));
 plotOut = plotEvalResults(rawSource, struct('outDir', outM3, 'visible', 'off'));
